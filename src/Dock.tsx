@@ -203,25 +203,39 @@ export default function Dock() {
             id: "w-focus",
             label: "Focus",
             active: focusOn,
-            onClick: () =>
-              invoke<boolean>("set_widget_visible", {
-                id: "focus",
-                visible: !focusOn,
-              })
-                .then(setFocusOn)
-                .catch(() => {}),
+            onClick: () => {
+              if (focusOn) {
+                invoke("animate_close_widget", { id: "focus", origin: "dock" })
+                  .then(() => setFocusOn(false))
+                  .catch(() => {});
+              } else {
+                invoke<boolean>("animate_open_widget", {
+                  id: "focus",
+                  origin: "dock",
+                })
+                  .then(setFocusOn)
+                  .catch(() => {});
+              }
+            },
           },
           {
             id: "w-notion",
             label: "Notion",
             active: notionOn,
-            onClick: () =>
-              invoke<boolean>("set_widget_visible", {
-                id: "notion",
-                visible: !notionOn,
-              })
-                .then(setNotionOn)
-                .catch(() => {}),
+            onClick: () => {
+              if (notionOn) {
+                invoke("animate_close_widget", { id: "notion", origin: "dock" })
+                  .then(() => setNotionOn(false))
+                  .catch(() => {});
+              } else {
+                invoke<boolean>("animate_open_widget", {
+                  id: "notion",
+                  origin: "dock",
+                })
+                  .then(setNotionOn)
+                  .catch(() => {});
+              }
+            },
           },
           {
             id: "w-icons",

@@ -1,7 +1,17 @@
 import { FormEvent, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Check, Plus, RefreshCw, Settings2, X } from "lucide-react";
+import {
+  Check,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  RefreshCw,
+  Settings2,
+  X,
+} from "lucide-react";
+import { useWindowAnimation } from "./windowAnimator";
 import "./widgets.css";
 
 interface NotionConfigStatus {
@@ -26,6 +36,15 @@ export default function NotionWidget() {
   const [newTask, setNewTask] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const {
+    focused,
+    maximized,
+    isClosing,
+    animStyle,
+    requestClose,
+    requestMinimize,
+    requestToggleMaximize,
+  } = useWindowAnimation("notion");
 
   useEffect(() => {
     document.body.classList.add("widget-mode");
@@ -101,8 +120,11 @@ export default function NotionWidget() {
   };
 
   return (
-    <div className="widget-root">
-      <div className="widget-card notion-card">
+    <div className={`widget-root ${isClosing ? "is-closing" : ""}`}>
+      <div
+        className={`widget-card notion-card ${focused ? "is-focused" : "is-blurred"}`}
+        style={animStyle}
+      >
         <div className="widget-header" data-tauri-drag-region>
           <div className="widget-title-group" data-tauri-drag-region>
             <span className={`widget-dot ${configured ? "active" : ""}`} />
@@ -114,33 +136,44 @@ export default function NotionWidget() {
             {configured && (
               <button
                 type="button"
-                className="widget-close-btn"
+                className="widget-ctrl-btn"
                 onClick={loadTasks}
                 title="Refresh"
               >
-                <RefreshCw size={11} className={loading ? "spin" : ""} />
+                <RefreshCw size={10} className={loading ? "spin" : ""} />
               </button>
             )}
             <button
               type="button"
-              className="widget-close-btn"
+              className="widget-ctrl-btn"
               onClick={() => setShowSetup((s) => !s)}
               title="Notion Settings"
             >
-              <Settings2 size={11} />
+              <Settings2 size={10} />
             </button>
             <button
               type="button"
-              className="widget-close-btn"
-              onClick={() =>
-                invoke("set_widget_visible", {
-                  id: "notion",
-                  visible: false,
-                }).catch(() => {})
-              }
-              title="Hide widget"
+              className="widget-ctrl-btn"
+              onClick={requestMinimize}
+              title="Minimize (Ctrl+M)"
             >
-              <X size={12} />
+              <Minus size={11} />
+            </button>
+            <button
+              type="button"
+              className="widget-ctrl-btn"
+              onClick={requestToggleMaximize}
+              title={maximized ? "Restore size" : "Maximize"}
+            >
+              {maximized ? <Minimize2 size={10} /> : <Maximize2 size={10} />}
+            </button>
+            <button
+              type="button"
+              className="widget-ctrl-btn close-btn"
+              onClick={() => requestClose("hub")}
+              title="Close (Esc)"
+            >
+              <X size={11} />
             </button>
           </div>
         </div>

@@ -309,7 +309,9 @@ pub fn start_explorer_animator() {
             let current = list_app_hwnds();
             let current_set: HashSet<isize> = current.iter().copied().collect();
 
-            if FOLDER_ANIM_ENABLED.load(Ordering::Relaxed) {
+            if FOLDER_ANIM_ENABLED.load(Ordering::Relaxed)
+                && !crate::window_manager::is_os_reduced_motion()
+            {
                 for raw_hwnd in current {
                     if !seen.contains(&raw_hwnd) {
                         std::thread::spawn(move || {

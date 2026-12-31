@@ -22,18 +22,16 @@ fn widget_label(id: &str) -> Option<&'static str> {
 
 #[tauri::command]
 pub fn set_widget_visible(app: AppHandle, id: String, visible: bool) -> bool {
-    let Some(label) = widget_label(&id) else {
-        return false;
-    };
-    let Some(window) = app.get_webview_window(label) else {
-        return false;
-    };
     if visible {
-        let _ = window.show();
+        if crate::window_manager::is_widget_minimized(app.clone(), id.clone()) {
+            crate::window_manager::animate_restore_widget(app, id)
+        } else {
+            crate::window_manager::animate_open_widget(app, id, Some("hub".to_string()))
+        }
     } else {
-        let _ = window.hide();
+        let was_open = crate::window_manager::animate_close_widget(app, id, Some("hub".to_string()));
+        !was_open && false
     }
-    window.is_visible().unwrap_or(visible)
 }
 
 #[tauri::command]

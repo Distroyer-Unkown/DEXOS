@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { EyeOff, Pause, Play, RotateCcw, X } from "lucide-react";
+import { EyeOff, Maximize2, Minimize2, Minus, Pause, Play, RotateCcw, X } from "lucide-react";
+import { useWindowAnimation } from "./windowAnimator";
 import "./widgets.css";
 
 const PRESETS = [15, 25, 45, 60];
@@ -19,6 +20,15 @@ export default function FocusWidget() {
   const [running, setRunning] = useState(false);
   const [sessionsDone, setSessionsDone] = useState(0);
   const [cleanDesktop, setCleanDesktop] = useState(false);
+  const {
+    focused,
+    maximized,
+    isClosing,
+    animStyle,
+    requestClose,
+    requestMinimize,
+    requestToggleMaximize,
+  } = useWindowAnimation("focus");
 
   useEffect(() => {
     document.body.classList.add("widget-mode");
@@ -83,8 +93,11 @@ export default function FocusWidget() {
   const dashOffset = circumference * (1 - progress);
 
   return (
-    <div className="widget-root">
-      <div className="widget-card focus-card">
+    <div className={`widget-root ${isClosing ? "is-closing" : ""}`}>
+      <div
+        className={`widget-card focus-card ${focused ? "is-focused" : "is-blurred"}`}
+        style={animStyle}
+      >
         <div className="widget-header" data-tauri-drag-region>
           <div className="widget-title-group" data-tauri-drag-region>
             <span className={`widget-dot ${running ? "active" : ""}`} />
@@ -96,15 +109,27 @@ export default function FocusWidget() {
             <span className="session-pill">{sessionsDone} done</span>
             <button
               type="button"
-              className="widget-close-btn"
-              onClick={() =>
-                invoke("set_widget_visible", { id: "focus", visible: false }).catch(
-                  () => {}
-                )
-              }
-              title="Hide widget"
+              className="widget-ctrl-btn"
+              onClick={requestMinimize}
+              title="Minimize (Ctrl+M)"
             >
-              <X size={12} />
+              <Minus size={11} />
+            </button>
+            <button
+              type="button"
+              className="widget-ctrl-btn"
+              onClick={requestToggleMaximize}
+              title={maximized ? "Restore size" : "Maximize"}
+            >
+              {maximized ? <Minimize2 size={10} /> : <Maximize2 size={10} />}
+            </button>
+            <button
+              type="button"
+              className="widget-ctrl-btn close-btn"
+              onClick={() => requestClose("hub")}
+              title="Close (Esc)"
+            >
+              <X size={11} />
             </button>
           </div>
         </div>

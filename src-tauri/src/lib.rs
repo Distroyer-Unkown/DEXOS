@@ -6,6 +6,7 @@ mod notion;
 mod tweaks;
 mod updater;
 mod widgets;
+mod window_manager;
 
 use serde::Serialize;
 use std::sync::Mutex;
@@ -37,6 +38,7 @@ pub fn run() {
         .manage(island::TelemetryState(Mutex::new(
             island::CpuState::default(),
         )))
+        .manage(window_manager::WindowManagerState::default())
         .invoke_handler(tauri::generate_handler![
             get_system_info,
             island::get_quick_telemetry,
@@ -79,6 +81,15 @@ pub fn run() {
             folders::apply_translucent_folder_icon,
             folders::rollback_translucent_folder_icon,
             folders::set_folder_anim_enabled,
+            window_manager::get_reduced_motion,
+            window_manager::animate_open_widget,
+            window_manager::animate_close_widget,
+            window_manager::finish_hide_widget,
+            window_manager::animate_minimize_widget,
+            window_manager::animate_restore_widget,
+            window_manager::is_widget_minimized,
+            window_manager::is_widget_maximized,
+            window_manager::toggle_maximize_widget,
         ])
         .setup(|app| {
             island::position_island(app.handle());
