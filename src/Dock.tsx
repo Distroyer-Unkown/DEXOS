@@ -44,27 +44,61 @@ function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   };
 }
 
-function describeArcWedge(
+/**
+ * Generates an SVG path for an annular sector with smooth rounded corners.
+ */
+function describeRoundedArcWedge(
   cx: number,
   cy: number,
   innerR: number,
   outerR: number,
   startAngle: number,
-  endAngle: number
+  endAngle: number,
+  cornerR = 7
 ): string {
-  const p1 = polarToCartesian(cx, cy, outerR, startAngle);
-  const p2 = polarToCartesian(cx, cy, outerR, endAngle);
-  const p3 = polarToCartesian(cx, cy, innerR, endAngle);
-  const p4 = polarToCartesian(cx, cy, innerR, startAngle);
-  const largeArc = Math.abs(endAngle - startAngle) > 180 ? 1 : 0;
+  const minA = Math.min(startAngle, endAngle);
+  const maxA = Math.max(startAngle, endAngle);
+  const cr = Math.min(cornerR, (outerR - innerR) * 0.42);
+
+  const dAOuter = (cr / outerR) * (180 / Math.PI);
+  const dAInner = (cr / innerR) * (180 / Math.PI);
+
+  const oStart = polarToCartesian(cx, cy, outerR, minA + dAOuter);
+  const oEnd = polarToCartesian(cx, cy, outerR, maxA - dAOuter);
+  const oEndSide = polarToCartesian(cx, cy, outerR - cr, maxA);
+  const iEndSide = polarToCartesian(cx, cy, innerR + cr, maxA);
+  const iEnd = polarToCartesian(cx, cy, innerR, maxA - dAInner);
+  const iStart = polarToCartesian(cx, cy, innerR, minA + dAInner);
+  const iStartSide = polarToCartesian(cx, cy, innerR + cr, minA);
+  const oStartSide = polarToCartesian(cx, cy, outerR - cr, minA);
+
+  const cOuterEnd = polarToCartesian(cx, cy, outerR, maxA);
+  const cInnerEnd = polarToCartesian(cx, cy, innerR, maxA);
+  const cInnerStart = polarToCartesian(cx, cy, innerR, minA);
+  const cOuterStart = polarToCartesian(cx, cy, outerR, minA);
+
+  const largeArc = maxA - minA > 180 ? 1 : 0;
 
   return [
-    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
-    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
-    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
-    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+    `M ${oStart.x.toFixed(2)} ${oStart.y.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${oEnd.x.toFixed(2)} ${oEnd.y.toFixed(2)}`,
+    `Q ${cOuterEnd.x.toFixed(2)} ${cOuterEnd.y.toFixed(2)} ${oEndSide.x.toFixed(2)} ${oEndSide.y.toFixed(2)}`,
+    `L ${iEndSide.x.toFixed(2)} ${iEndSide.y.toFixed(2)}`,
+    `Q ${cInnerEnd.x.toFixed(2)} ${cInnerEnd.y.toFixed(2)} ${iEnd.x.toFixed(2)} ${iEnd.y.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${iStart.x.toFixed(2)} ${iStart.y.toFixed(2)}`,
+    `Q ${cInnerStart.x.toFixed(2)} ${cInnerStart.y.toFixed(2)} ${iStartSide.x.toFixed(2)} ${iStartSide.y.toFixed(2)}`,
+    `L ${oStartSide.x.toFixed(2)} ${oStartSide.y.toFixed(2)}`,
+    `Q ${cOuterStart.x.toFixed(2)} ${cOuterStart.y.toFixed(2)} ${oStart.x.toFixed(2)} ${oStart.y.toFixed(2)}`,
     "Z",
   ].join(" ");
+}
+
+function shortLabel(text: string, maxLen = 8): string {
+  const clean = text.trim();
+  if (clean.length <= maxLen) return clean;
+  const firstWord = clean.split(/\s+/)[0];
+  if (firstWord.length <= maxLen) return firstWord;
+  return `${clean.slice(0, maxLen - 1)}…`;
 }
 
 export default function Dock() {
@@ -127,10 +161,14 @@ export default function Dock() {
   }, []);
 
   const categories: { id: CategoryId; label: string; sub: string }[] = [
-    { id: "apps", label: "Apps", sub: `${config.favorites.length} pinned` },
-    { id: "splits", label: "Splits", sub: `${config.split_views.length} saved` },
-    { id: "widgets", label: "Widgets", sub: `${(focusOn ? 1 : 0) + (notionOn ? 1 : 0)} active` },
-    { id: "hub", label: "DEXOS", sub: "System & Hub" },
+    { id: "apps", label: "Apps", sub: `${config.favorites.length} saved` },
+    { id: "splits", label: "Splits", sub: `${config.split_views.length} views` },
+    {
+      id: "widgets",
+      label: "Widgets",
+      sub: `${(focusOn ? 1 : 0) + (notionOn ? 1 : 0)} on`,
+    },
+    { id: "hub", label: "DEXOS", sub: "Controls" },
   ];
 
   const subActions: SubAction[] = useMemo(() => {
@@ -138,20 +176,22 @@ export default function Dock() {
       case "apps":
         return config.favorites.slice(0, 5).map((app) => ({
           id: app.id,
-          label: app.name,
-          onClick: () => invoke("launch_app", { target: app.target }).catch(() => {}),
+          label: shortLabel(app.name, 8),
+          onClick: () =>
+            invoke("launch_app", { target: app.target }).catch(() => {}),
         }));
       case "splits":
         return config.split_views.slice(0, 5).map((view) => ({
           id: view.id,
-          label: `${view.name} ${view.left_ratio}/${100 - view.left_ratio}`,
-          onClick: () => invoke("apply_split_view", { id: view.id }).catch(() => {}),
+          label: shortLabel(view.name, 8),
+          onClick: () =>
+            invoke("apply_split_view", { id: view.id }).catch(() => {}),
         }));
       case "widgets":
         return [
           {
             id: "w-focus",
-            label: focusOn ? "Focus • On" : "Focus • Off",
+            label: "Focus",
             active: focusOn,
             onClick: () =>
               invoke<boolean>("set_widget_visible", {
@@ -163,7 +203,7 @@ export default function Dock() {
           },
           {
             id: "w-notion",
-            label: notionOn ? "Notion • On" : "Notion • Off",
+            label: "Notion",
             active: notionOn,
             onClick: () =>
               invoke<boolean>("set_widget_visible", {
@@ -175,7 +215,7 @@ export default function Dock() {
           },
           {
             id: "w-icons",
-            label: iconsVisible ? "Hide Icons" : "Show Icons",
+            label: iconsVisible ? "Hide" : "Icons",
             active: !iconsVisible,
             onClick: () =>
               invoke<boolean>("set_desktop_icons_visible", {
@@ -189,12 +229,12 @@ export default function Dock() {
         return [
           {
             id: "h-open",
-            label: "Open Hub",
+            label: "Hub",
             onClick: () => invoke("open_main_window").catch(() => {}),
           },
           {
             id: "h-island",
-            label: "Motion Island",
+            label: "Island",
             onClick: () =>
               invoke<boolean>("is_island_visible")
                 .then((v) => invoke("set_island_visible", { visible: !v }))
@@ -204,27 +244,26 @@ export default function Dock() {
     }
   }, [activeCategory, config, focusOn, notionOn, iconsVisible]);
 
-  // Inner ring spans 104deg to 256deg (left-facing semi-circle)
-  const innerStart = 104;
-  const innerEnd = 256;
-  const gap = 3.5;
-  const sliceSpan = (innerEnd - innerStart - gap * (categories.length - 1)) / categories.length;
+  // Top-to-bottom order: 254deg (top-left) down to 106deg (bottom-left)
+  const innerTop = 254;
+  const innerBottom = 106;
+  const innerGap = 4;
+  const innerSpan =
+    (innerTop - innerBottom - innerGap * (categories.length - 1)) /
+    categories.length;
 
-  // Outer sub-ring fans out around 102deg..258deg
+  // Compact outer sub-ring items
   const outerCount = Math.max(subActions.length, 1);
-  const outerTotalSpan = Math.min(outerCount * 32, 156);
-  const outerMid = 180;
-  const outerStart = outerMid - outerTotalSpan / 2;
-  const outerGap = 3.5;
-  const outerSliceSpan =
-    (outerTotalSpan - outerGap * (outerCount - 1)) / outerCount;
+  const outerSliceSpan = 26;
+  const outerGap = 4;
+  const outerTotal = outerCount * outerSliceSpan + (outerCount - 1) * outerGap;
+  const outerTop = 180 + outerTotal / 2;
 
   const activeCatMeta = categories.find((c) => c.id === activeCategory)!;
 
-  // Subtle radial tick marks around outer perimeter
   const ticks = useMemo(() => {
     const arr: number[] = [];
-    for (let a = 96; a <= 264; a += 6) {
+    for (let a = 100; a <= 260; a += 6) {
       arr.push(a);
     }
     return arr;
@@ -243,7 +282,7 @@ export default function Dock() {
         >
           <defs>
             <radialGradient id="glassGrad" cx="70%" cy="50%" r="80%">
-              <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+              <stop offset="0%" stopColor="rgba(255,255,255,0.2)" />
               <stop offset="100%" stopColor="rgba(255,255,255,0.08)" />
             </radialGradient>
             <radialGradient id="activeGrad" cx="50%" cy="50%" r="75%">
@@ -254,18 +293,18 @@ export default function Dock() {
               <feDropShadow
                 dx="-2"
                 dy="2"
-                stdDeviation="5"
-                floodColor="rgba(0,0,0,0.32)"
+                stdDeviation="4"
+                floodColor="rgba(0,0,0,0.28)"
               />
             </filter>
           </defs>
 
-          {/* Outer perimeter dial ticks */}
+          {/* Subtle outer dial ticks */}
           <g className="dial-ticks">
             {ticks.map((angle, i) => {
               const major = i % 4 === 0;
-              const p1 = polarToCartesian(CX, CY, major ? 216 : 219, angle);
-              const p2 = polarToCartesian(CX, CY, 224, angle);
+              const p1 = polarToCartesian(CX, CY, major ? 162 : 165, angle);
+              const p2 = polarToCartesian(CX, CY, 169, angle);
               return (
                 <line
                   key={angle}
@@ -275,48 +314,46 @@ export default function Dock() {
                   y2={p2.y}
                   stroke={
                     major
-                      ? "rgba(255,255,255,0.45)"
-                      : "rgba(255,255,255,0.18)"
+                      ? "rgba(255,255,255,0.42)"
+                      : "rgba(255,255,255,0.16)"
                   }
-                  strokeWidth={major ? 1.4 : 1}
+                  strokeWidth={major ? 1.3 : 0.9}
                   strokeLinecap="round"
                 />
               );
             })}
           </g>
 
-          {/* Outer Sub-Ring: Expanded items for the hovered category */}
+          {/* Outer Sub-Ring: Compact rounded items */}
           <g className="outer-ring">
             {subActions.map((item, idx) => {
-              const a1 = outerStart + idx * (outerSliceSpan + outerGap);
-              const a2 = a1 + outerSliceSpan;
+              const a2 = outerTop - idx * (outerSliceSpan + outerGap);
+              const a1 = a2 - outerSliceSpan;
               const mid = (a1 + a2) / 2;
               const isHov = hoveredSub === item.id;
-              const rIn = isHov ? 152 : 150;
-              const rOut = isHov ? 210 : 202;
+              const rIn = isHov ? 112 : 110;
+              const rOut = isHov ? 156 : 150;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
                 <g
                   key={item.id}
-                  className={`arc-btn ${isHov ? "is-hovered" : ""} ${
-                    item.active ? "is-active-item" : ""
-                  }`}
+                  className={`arc-btn ${isHov ? "is-hovered" : ""}`}
                   onMouseEnter={() => setHoveredSub(item.id)}
                   onMouseLeave={() => setHoveredSub(null)}
                   onClick={item.onClick}
                 >
                   <path
-                    d={describeArcWedge(CX, CY, rIn, rOut, a1, a2)}
+                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 8)}
                     fill={isHov ? "url(#activeGrad)" : "url(#glassGrad)"}
                     stroke={
                       isHov
-                        ? "rgba(255,255,255,0.55)"
+                        ? "rgba(255,255,255,0.58)"
                         : item.active
-                        ? "rgba(61,220,151,0.6)"
+                        ? "rgba(61,220,151,0.65)"
                         : "rgba(255,255,255,0.28)"
                     }
-                    strokeWidth={isHov ? 1.4 : 1}
+                    strokeWidth={isHov ? 1.3 : 1}
                     filter="url(#softGlow)"
                   />
                   <text
@@ -326,24 +363,22 @@ export default function Dock() {
                     dominantBaseline="central"
                     className="arc-sub-label"
                   >
-                    {item.label.length > 12
-                      ? `${item.label.slice(0, 11)}…`
-                      : item.label}
+                    {item.label}
                   </text>
                 </g>
               );
             })}
           </g>
 
-          {/* Inner Ring: Feature Categories */}
+          {/* Inner Ring: Compact rounded category slices */}
           <g className="inner-ring">
             {categories.map((cat, idx) => {
-              const a1 = innerStart + idx * (sliceSpan + gap);
-              const a2 = a1 + sliceSpan;
+              const a2 = innerTop - idx * (innerSpan + innerGap);
+              const a1 = a2 - innerSpan;
               const mid = (a1 + a2) / 2;
               const isSelected = activeCategory === cat.id;
-              const rIn = 80;
-              const rOut = isSelected ? 142 : 134;
+              const rIn = 58;
+              const rOut = isSelected ? 104 : 98;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
@@ -356,14 +391,14 @@ export default function Dock() {
                   }}
                 >
                   <path
-                    d={describeArcWedge(CX, CY, rIn, rOut, a1, a2)}
+                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 8)}
                     fill={isSelected ? "url(#activeGrad)" : "url(#glassGrad)"}
                     stroke={
                       isSelected
-                        ? "rgba(255,255,255,0.5)"
+                        ? "rgba(255,255,255,0.52)"
                         : "rgba(255,255,255,0.26)"
                     }
-                    strokeWidth={isSelected ? 1.4 : 1}
+                    strokeWidth={isSelected ? 1.3 : 1}
                     filter="url(#softGlow)"
                   />
                   <text
@@ -380,26 +415,26 @@ export default function Dock() {
             })}
           </g>
 
-          {/* Center Semi-Circle Hub */}
+          {/* Center Compact Semi-Circle Hub */}
           <g className="center-hub">
             <path
-              d={describeArcWedge(CX, CY, 0, 72, 92, 268)}
+              d={describeRoundedArcWedge(CX, CY, 0, 52, 92, 268, 6)}
               fill="url(#glassGrad)"
               stroke="rgba(255,255,255,0.3)"
               strokeWidth="1"
               filter="url(#softGlow)"
             />
             <text
-              x={CX - 34}
-              y={CY - 8}
+              x={CX - 25}
+              y={CY - 6}
               textAnchor="middle"
               className="hub-title"
             >
               {activeCatMeta.label}
             </text>
             <text
-              x={CX - 34}
-              y={CY + 10}
+              x={CX - 25}
+              y={CY + 9}
               textAnchor="middle"
               className="hub-sub"
             >
