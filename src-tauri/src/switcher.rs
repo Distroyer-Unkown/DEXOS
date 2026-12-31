@@ -487,18 +487,20 @@ pub fn close_task_switcher(app: AppHandle) {
 pub fn start_switcher_hotkey_listener(app: AppHandle) {
     #[cfg(windows)]
     std::thread::spawn(move || unsafe {
-        // ID 1: Alt+Q, ID 2: Ctrl+Space (primary fallback for OS-reserved Alt+Tab), ID 3: Ctrl+Shift+Space
+        // ID 1: Alt+Q, ID 2: Ctrl+Space, ID 3: Ctrl+Shift+Space, ID 4: Ctrl+Alt+K
         let ok_alt_q = RegisterHotKey(None, 1, MOD_ALT | MOD_NOREPEAT, 0x51).is_ok();
         let ok_ctrl_space = RegisterHotKey(None, 2, MOD_CONTROL | MOD_NOREPEAT, 0x20).is_ok();
         let ok_ctrl_shift_space =
             RegisterHotKey(None, 3, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x20).is_ok();
+        let ok_ctrl_alt_k =
+            RegisterHotKey(None, 4, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4B).is_ok();
 
         #[cfg(debug_assertions)]
         eprintln!(
-            "[DEXOS Switcher] Hotkeys registered -> Alt+Q: {ok_alt_q}, Ctrl+Space: {ok_ctrl_space}, Ctrl+Shift+Space: {ok_ctrl_shift_space}"
+            "[DEXOS Switcher] Hotkeys registered -> Alt+Q: {ok_alt_q}, Ctrl+Space: {ok_ctrl_space}, Ctrl+Shift+Space: {ok_ctrl_shift_space}, Ctrl+Alt+K: {ok_ctrl_alt_k}"
         );
 
-        if !ok_alt_q && !ok_ctrl_space && !ok_ctrl_shift_space {
+        if !ok_alt_q && !ok_ctrl_space && !ok_ctrl_shift_space && !ok_ctrl_alt_k {
             return;
         }
 
@@ -508,7 +510,7 @@ pub fn start_switcher_hotkey_listener(app: AppHandle) {
                 let id = msg.wParam.0;
                 if let Some(win) = app.get_webview_window("switcher") {
                     match id {
-                        1 => close_task_switcher(app.clone()),
+                        1 | 4 => close_task_switcher(app.clone()),
                         2 => {
                             let _ = win.emit("switcher-step", 1i32);
                         }
@@ -517,7 +519,7 @@ pub fn start_switcher_hotkey_listener(app: AppHandle) {
                         }
                         _ => {}
                     }
-                } else if matches!(id, 1 | 2 | 3) {
+                } else if matches!(id, 1 | 2 | 3 | 4) {
                     open_task_switcher(app.clone());
                 }
             }
@@ -532,6 +534,9 @@ pub fn start_switcher_hotkey_listener(app: AppHandle) {
         }
         if ok_ctrl_shift_space {
             let _ = UnregisterHotKey(None, 3);
+        }
+        if ok_ctrl_alt_k {
+            let _ = UnregisterHotKey(None, 4);
         }
     });
 
