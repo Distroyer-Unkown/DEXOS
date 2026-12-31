@@ -7,6 +7,7 @@ import Dock from "./Dock";
 import FocusWidget from "./FocusWidget";
 import Island from "./Island";
 import NotionWidget from "./NotionWidget";
+import Taskbar from "./Taskbar";
 import TaskManagerController from "./switcher/TaskManagerController";
 import "./styles.css";
 
@@ -42,6 +43,8 @@ function renderView() {
       return <Island />;
     case "dock":
       return <Dock />;
+    case "taskbar":
+      return <Taskbar />;
     case "focus":
       return <FocusWidget />;
     case "notion":

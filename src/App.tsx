@@ -120,6 +120,7 @@ export default function App() {
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
   const [islandVisible, setIslandVisible] = useState(true);
   const [dockVisible, setDockVisible] = useState(true);
+  const [taskbarVisible, setTaskbarVisible] = useState(true);
   const [focusVisible, setFocusVisible] = useState(false);
   const [notionVisible, setNotionVisible] = useState(false);
   const [iconsVisible, setIconsVisible] = useState(true);
@@ -171,6 +172,9 @@ export default function App() {
 
     invoke<boolean>("is_island_visible").then(setIslandVisible).catch(() => {});
     invoke<boolean>("is_dock_visible").then(setDockVisible).catch(() => {});
+    invoke<boolean>("is_taskbar_visible")
+      .then(setTaskbarVisible)
+      .catch(() => {});
     invoke<boolean>("is_widget_visible", { id: "focus" })
       .then(setFocusVisible)
       .catch(() => {});
@@ -202,6 +206,12 @@ export default function App() {
   const toggleDock = () => {
     invoke<boolean>("set_dock_visible", { visible: !dockVisible })
       .then(setDockVisible)
+      .catch(() => {});
+  };
+
+  const toggleTaskbar = () => {
+    invoke<boolean>("set_taskbar_visible", { visible: !taskbarVisible })
+      .then(setTaskbarVisible)
       .catch(() => {});
   };
 
@@ -528,6 +538,30 @@ export default function App() {
               onClick={toggleDock}
             >
               {dockVisible ? "Hide Notch" : "Show Notch"}
+            </button>
+          </div>
+
+          <div className={`module-card ${taskbarVisible ? "is-active" : ""}`}>
+            <div className="module-header">
+              <div className="module-icon">
+                <Layers size={18} />
+              </div>
+              <span
+                className={`module-badge ${
+                  taskbarVisible ? "badge-active" : ""
+                }`}
+              >
+                {taskbarVisible ? "Active" : "Off"}
+              </span>
+            </div>
+            <h3>Floating Glass Dock</h3>
+            <p>Bottom-edge auto-hide glass taskbar with live running indicators</p>
+            <button
+              type="button"
+              className="module-toggle-btn"
+              onClick={toggleTaskbar}
+            >
+              {taskbarVisible ? "Hide Dock" : "Show Dock"}
             </button>
           </div>
 

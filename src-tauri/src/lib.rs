@@ -6,6 +6,7 @@ mod notion;
 mod security;
 mod switcher;
 mod sysmon;
+mod taskbar;
 mod tweaks;
 mod updater;
 mod widgets;
@@ -109,12 +110,16 @@ pub fn run() {
             security::get_security_overview,
             security::set_permission,
             security::clear_security_events,
+            taskbar::set_taskbar_visible,
+            taskbar::is_taskbar_visible,
         ])
         .setup(|app| {
             island::position_island(app.handle());
             island::start_cursor_watcher(app.handle().clone());
             dock::position_dock(app.handle());
             dock::start_dock_cursor_watcher(app.handle().clone());
+            taskbar::position_taskbar(app.handle());
+            taskbar::start_taskbar_cursor_watcher(app.handle().clone());
             folders::start_explorer_animator();
             switcher::start_switcher_hotkey_listener(app.handle().clone());
 

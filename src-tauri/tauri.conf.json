@@ -47,6 +47,20 @@
         "resizable": false,
         "shadow": false,
         "focus": false
+      },
+      {
+        "label": "taskbar",
+        "title": "DEXOS Floating Dock",
+        "url": "/?view=taskbar",
+        "width": 720,
+        "height": 104,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {

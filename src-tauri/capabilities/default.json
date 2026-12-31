@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Minimal scoped capabilities for DEXOS windows",
-  "windows": ["main", "island", "dock", "switcher", "widget-focus", "widget-notion"],
+  "windows": ["main", "island", "dock", "taskbar", "switcher", "widget-focus", "widget-notion"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

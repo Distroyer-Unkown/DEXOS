@@ -414,7 +414,8 @@ body.hub-mode {
 /* Performance mode overrides across all windows */
 html.reduced-blur .island-pill,
 html.reduced-blur .widget-card,
-html.reduced-blur .notch-segment {
+html.reduced-blur .notch-segment,
+html.reduced-blur .glass-dock {
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
 }
