@@ -19,24 +19,20 @@ body.widget-mode {
   height: 100%;
   padding: 14px 16px;
   border-radius: 22px;
-  background:
-    radial-gradient(
-      120% 90% at 50% 0%,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.03) 48%,
-      transparent 100%
-    ),
-    linear-gradient(
-      180deg,
-      rgba(18, 24, 38, 0.78) 0%,
-      rgba(11, 15, 25, 0.86) 100%
-    );
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  backdrop-filter: blur(36px) saturate(140%);
+  -webkit-backdrop-filter: blur(36px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
-    0 10px 22px -4px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  color: #f4f7fd;
+    0 10px 22px -4px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -193,9 +189,9 @@ body.widget-mode {
 }
 
 .glass-chip-btn.selected {
-  background: rgba(61, 220, 151, 0.2);
-  border-color: rgba(61, 220, 151, 0.45);
-  color: #c8ffe6;
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
 }
 
 .glass-icon-btn {
