@@ -44,9 +44,6 @@ function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   };
 }
 
-/**
- * Generates an SVG path for an annular sector with smooth rounded corners.
- */
 function describeRoundedArcWedge(
   cx: number,
   cy: number,
@@ -103,7 +100,7 @@ function shortLabel(text: string, maxLen = 8): string {
 
 export default function Dock() {
   const [expanded, setExpanded] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<CategoryId>("apps");
+  const [activeCategory, setActiveCategory] = useState<CategoryId | null>(null);
   const [hoveredSub, setHoveredSub] = useState<string | null>(null);
   const [config, setConfig] = useState<DockConfig>({
     favorites: [],
@@ -142,6 +139,7 @@ export default function Dock() {
       if (event.payload) {
         refreshStates();
       } else {
+        setActiveCategory(null);
         setHoveredSub(null);
       }
     }).then((fn) => {
@@ -172,6 +170,7 @@ export default function Dock() {
   ];
 
   const subActions: SubAction[] = useMemo(() => {
+    if (!activeCategory) return [];
     switch (activeCategory) {
       case "apps":
         return config.favorites.slice(0, 5).map((app) => ({
@@ -244,7 +243,6 @@ export default function Dock() {
     }
   }, [activeCategory, config, focusOn, notionOn, iconsVisible]);
 
-  // Top-to-bottom order: 254deg (top-left) down to 106deg (bottom-left)
   const innerTop = 254;
   const innerBottom = 106;
   const innerGap = 4;
@@ -252,14 +250,13 @@ export default function Dock() {
     (innerTop - innerBottom - innerGap * (categories.length - 1)) /
     categories.length;
 
-  // Compact outer sub-ring items
   const outerCount = Math.max(subActions.length, 1);
   const outerSliceSpan = 26;
   const outerGap = 4;
   const outerTotal = outerCount * outerSliceSpan + (outerCount - 1) * outerGap;
   const outerTop = 180 + outerTotal / 2;
 
-  const activeCatMeta = categories.find((c) => c.id === activeCategory)!;
+  const activeCatMeta = categories.find((c) => c.id === activeCategory);
 
   const ticks = useMemo(() => {
     const arr: number[] = [];
@@ -271,7 +268,13 @@ export default function Dock() {
 
   return (
     <div className={`dock-root ${expanded ? "is-expanded" : "is-hidden"}`}>
-      <div className="radial-stage">
+      <div
+        className="radial-stage"
+        onMouseLeave={() => {
+          setActiveCategory(null);
+          setHoveredSub(null);
+        }}
+      >
         <div className="dock-peek-lip" />
 
         <svg
@@ -299,8 +302,8 @@ export default function Dock() {
             </filter>
           </defs>
 
-          {/* Subtle outer dial ticks */}
-          <g className="dial-ticks">
+          {/* Outer dial ticks */}
+          <g className={`dial-ticks ${activeCategory ? "has-sub" : ""}`}>
             {ticks.map((angle, i) => {
               const major = i % 4 === 0;
               const p1 = polarToCartesian(CX, CY, major ? 162 : 165, angle);
@@ -324,15 +327,15 @@ export default function Dock() {
             })}
           </g>
 
-          {/* Outer Sub-Ring: Compact rounded items */}
-          <g className="outer-ring">
+          {/* Outer Sub-Ring: Stretches outward only when a category is hovered */}
+          <g className={`outer-ring ${activeCategory ? "is-open" : ""}`}>
             {subActions.map((item, idx) => {
               const a2 = outerTop - idx * (outerSliceSpan + outerGap);
               const a1 = a2 - outerSliceSpan;
               const mid = (a1 + a2) / 2;
               const isHov = hoveredSub === item.id;
-              const rIn = isHov ? 112 : 110;
-              const rOut = isHov ? 156 : 150;
+              const rIn = 110;
+              const rOut = 152;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
@@ -370,7 +373,7 @@ export default function Dock() {
             })}
           </g>
 
-          {/* Inner Ring: Compact rounded category slices */}
+          {/* Inner Ring: Category slices */}
           <g className="inner-ring">
             {categories.map((cat, idx) => {
               const a2 = innerTop - idx * (innerSpan + innerGap);
@@ -378,7 +381,7 @@ export default function Dock() {
               const mid = (a1 + a2) / 2;
               const isSelected = activeCategory === cat.id;
               const rIn = 58;
-              const rOut = isSelected ? 104 : 98;
+              const rOut = 100;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
@@ -395,7 +398,7 @@ export default function Dock() {
                     fill={isSelected ? "url(#activeGrad)" : "url(#glassGrad)"}
                     stroke={
                       isSelected
-                        ? "rgba(255,255,255,0.52)"
+                        ? "rgba(255,255,255,0.55)"
                         : "rgba(255,255,255,0.26)"
                     }
                     strokeWidth={isSelected ? 1.3 : 1}
@@ -415,7 +418,7 @@ export default function Dock() {
             })}
           </g>
 
-          {/* Center Compact Semi-Circle Hub */}
+          {/* Center Semi-Circle Hub */}
           <g className="center-hub">
             <path
               d={describeRoundedArcWedge(CX, CY, 0, 52, 92, 268, 6)}
@@ -430,7 +433,7 @@ export default function Dock() {
               textAnchor="middle"
               className="hub-title"
             >
-              {activeCatMeta.label}
+              {activeCatMeta ? activeCatMeta.label : "DEXOS"}
             </text>
             <text
               x={CX - 25}
@@ -438,7 +441,7 @@ export default function Dock() {
               textAnchor="middle"
               className="hub-sub"
             >
-              {activeCatMeta.sub}
+              {activeCatMeta ? activeCatMeta.sub : "Hover"}
             </text>
           </g>
         </svg>
