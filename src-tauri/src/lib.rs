@@ -1,3 +1,4 @@
+mod dock;
 mod island;
 mod notion;
 mod widgets;
@@ -49,10 +50,21 @@ pub fn run() {
             notion::fetch_notion_tasks,
             notion::toggle_notion_task,
             notion::add_notion_task,
+            dock::get_dock_config,
+            dock::save_favorite_app,
+            dock::remove_favorite_app,
+            dock::save_split_view,
+            dock::remove_split_view,
+            dock::launch_app,
+            dock::apply_split_view,
+            dock::set_dock_visible,
+            dock::is_dock_visible,
         ])
         .setup(|app| {
             island::position_island(app.handle());
             island::start_cursor_watcher(app.handle().clone());
+            dock::position_dock(app.handle());
+            dock::start_dock_cursor_watcher(app.handle().clone());
 
             let show_item = MenuItem::with_id(app, "show", "Show DEXOS", true, None::<&str>)?;
             let toggle_island_item = MenuItem::with_id(

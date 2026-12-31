@@ -35,6 +35,20 @@
         "focus": false
       },
       {
+        "label": "dock",
+        "title": "DEXOS Liquid Dock",
+        "url": "/?view=dock",
+        "width": 304,
+        "height": 480,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
+      },
+      {
         "label": "widget-focus",
         "title": "DEXOS Focus Widget",
         "url": "/?view=focus",

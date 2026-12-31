@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Capability for DEXOS windows","local":true,"windows":["main","island","widget-focus","widget-notion"],"permissions":["core:default","core:window:allow-start-dragging","core:window:allow-start-resize-dragging"]}}
+{"default":{"identifier":"default","description":"Capability for DEXOS windows","local":true,"windows":["main","island","dock","widget-focus","widget-notion"],"permissions":["core:default","core:window:allow-start-dragging","core:window:allow-start-resize-dragging"]}}

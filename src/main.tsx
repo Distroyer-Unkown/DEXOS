@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import Dock from "./Dock";
 import FocusWidget from "./FocusWidget";
 import Island from "./Island";
 import NotionWidget from "./NotionWidget";
@@ -12,6 +13,8 @@ function renderView() {
   switch (view) {
     case "island":
       return <Island />;
+    case "dock":
+      return <Dock />;
     case "focus":
       return <FocusWidget />;
     case "notion":
