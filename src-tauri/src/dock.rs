@@ -32,11 +32,24 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 static DOCK_ENABLED: AtomicBool = AtomicBool::new(true);
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct FavoriteApp {
     pub id: String,
     pub name: String,
     pub target: String,
+    #[serde(default = "default_true")]
+    pub pinned: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub struct AvailableApp {
+    pub name: String,
+    pub target: String,
+    pub category: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -64,16 +77,19 @@ impl Default for DockConfig {
                     id: "fav-notepad".to_string(),
                     name: "Notepad".to_string(),
                     target: "notepad.exe".to_string(),
+                    pinned: true,
                 },
                 FavoriteApp {
                     id: "fav-explorer".to_string(),
                     name: "Files".to_string(),
                     target: "explorer.exe".to_string(),
+                    pinned: true,
                 },
                 FavoriteApp {
                     id: "fav-settings".to_string(),
                     name: "Settings".to_string(),
                     target: "ms-settings:".to_string(),
+                    pinned: true,
                 },
             ],
             split_views: vec![SplitView {
@@ -137,6 +153,15 @@ pub fn save_favorite_app(
         return Err("App name and target are required.".to_string());
     }
     let (_, validated_target) = crate::security::validate_launch_target(&clean_target)?;
+
+    let norm_name = clean_name.to_lowercase();
+    let norm_target = validated_target.to_lowercase();
+    if cfg.favorites.iter().any(|f| {
+        f.target.to_lowercase() == norm_target || f.name.to_lowercase() == norm_name
+    }) {
+        return Ok(cfg);
+    }
+
     let id = format!(
         "fav-{}",
         std::time::SystemTime::now()
@@ -148,10 +173,174 @@ pub fn save_favorite_app(
         id,
         name: clean_name,
         target: validated_target,
+        pinned: true,
     });
     write_dock_config(&app, &cfg)?;
     let _ = app.emit("dock-config-updated", &cfg);
     Ok(cfg)
+}
+
+#[tauri::command]
+pub fn toggle_pin_app(app: AppHandle, id: String) -> Result<DockConfig, String> {
+    let mut cfg = read_dock_config(&app);
+    if let Some(item) = cfg.favorites.iter_mut().find(|f| f.id == id) {
+        item.pinned = !item.pinned;
+    }
+    write_dock_config(&app, &cfg)?;
+    let _ = app.emit("dock-config-updated", &cfg);
+    Ok(cfg)
+}
+
+#[tauri::command]
+pub fn reorder_dock_apps(
+    app: AppHandle,
+    ordered_ids: Vec<String>,
+) -> Result<DockConfig, String> {
+    let mut cfg = read_dock_config(&app);
+    let mut reordered = Vec::with_capacity(cfg.favorites.len());
+    for id in ordered_ids {
+        if let Some(pos) = cfg.favorites.iter().position(|f| f.id == id) {
+            reordered.push(cfg.favorites.remove(pos));
+        }
+    }
+    reordered.extend(cfg.favorites);
+    cfg.favorites = reordered;
+    write_dock_config(&app, &cfg)?;
+    let _ = app.emit("dock-config-updated", &cfg);
+    Ok(cfg)
+}
+
+#[tauri::command]
+pub fn reset_dock_apps(app: AppHandle) -> Result<DockConfig, String> {
+    let mut cfg = read_dock_config(&app);
+    cfg.favorites = DockConfig::default().favorites;
+    write_dock_config(&app, &cfg)?;
+    let _ = app.emit("dock-config-updated", &cfg);
+    Ok(cfg)
+}
+
+fn find_exe_on_system(exe_name: &str, extra_dirs: &[PathBuf]) -> Option<String> {
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(exe_name);
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().to_string());
+            }
+        }
+    }
+    for dir in extra_dirs {
+        let candidate = dir.join(exe_name);
+        if candidate.is_file() {
+            return Some(candidate.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn list_available_apps(app: AppHandle) -> Vec<AvailableApp> {
+    let mut extra_dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let p = PathBuf::from(&local);
+        extra_dirs.push(p.join("Programs").join("Microsoft VS Code"));
+        extra_dirs.push(p.join("Programs").join("Notion"));
+        extra_dirs.push(p.join("Programs").join("Obsidian"));
+        extra_dirs.push(p.join("Microsoft").join("WindowsApps"));
+    }
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        let p = PathBuf::from(&pf);
+        extra_dirs.push(p.join("Google").join("Chrome").join("Application"));
+        extra_dirs.push(p.join("Microsoft").join("Edge").join("Application"));
+        extra_dirs.push(p.join("Mozilla Firefox"));
+        extra_dirs.push(p.join("VideoLAN").join("VLC"));
+        extra_dirs.push(p.join("7-Zip"));
+    }
+    if let Ok(pf86) = std::env::var("ProgramFiles(x86)") {
+        let p = PathBuf::from(&pf86);
+        extra_dirs.push(p.join("Microsoft").join("Edge").join("Application"));
+        extra_dirs.push(p.join("Google").join("Chrome").join("Application"));
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let p = PathBuf::from(&appdata);
+        extra_dirs.push(p.join("Spotify"));
+    }
+
+    let mut apps: Vec<AvailableApp> = vec![
+        AvailableApp {
+            name: "Files".into(),
+            target: "explorer.exe".into(),
+            category: "System".into(),
+        },
+        AvailableApp {
+            name: "Settings".into(),
+            target: "ms-settings:".into(),
+            category: "System".into(),
+        },
+        AvailableApp {
+            name: "Notepad".into(),
+            target: "notepad.exe".into(),
+            category: "Utilities".into(),
+        },
+        AvailableApp {
+            name: "Calculator".into(),
+            target: "calc.exe".into(),
+            category: "Utilities".into(),
+        },
+        AvailableApp {
+            name: "Paint".into(),
+            target: "mspaint.exe".into(),
+            category: "Utilities".into(),
+        },
+        AvailableApp {
+            name: "PowerShell".into(),
+            target: "powershell.exe".into(),
+            category: "Developer".into(),
+        },
+        AvailableApp {
+            name: "Command Prompt".into(),
+            target: "cmd.exe".into(),
+            category: "Developer".into(),
+        },
+    ];
+
+    let probe_list: &[(&str, &str, &str)] = &[
+        ("Terminal", "wt.exe", "Developer"),
+        ("VS Code", "Code.exe", "Developer"),
+        ("Chrome", "chrome.exe", "Browser"),
+        ("Edge", "msedge.exe", "Browser"),
+        ("Firefox", "firefox.exe", "Browser"),
+        ("Notion", "Notion.exe", "Productivity"),
+        ("Obsidian", "Obsidian.exe", "Productivity"),
+        ("Spotify", "Spotify.exe", "Media"),
+        ("VLC", "vlc.exe", "Media"),
+        ("7-Zip", "7zFM.exe", "Utilities"),
+    ];
+
+    for (name, exe, cat) in probe_list {
+        if let Some(full_path) = find_exe_on_system(exe, &extra_dirs) {
+            apps.push(AvailableApp {
+                name: (*name).to_string(),
+                target: full_path,
+                category: (*cat).to_string(),
+            });
+        }
+    }
+
+    let cfg = read_dock_config(&app);
+    for fav in cfg.favorites {
+        let already = apps.iter().any(|a| {
+            a.target.eq_ignore_ascii_case(&fav.target) || a.name.eq_ignore_ascii_case(&fav.name)
+        });
+        if !already {
+            apps.push(AvailableApp {
+                name: fav.name,
+                target: fav.target,
+                category: "Custom".into(),
+            });
+        }
+    }
+
+    apps
 }
 
 #[tauri::command]

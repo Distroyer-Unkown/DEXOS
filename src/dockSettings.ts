@@ -1,6 +1,33 @@
 import { CSSProperties } from "react";
 
 export type DockAlignment = "left" | "center" | "right";
+export type DockPresetId = "minimal" | "glass" | "dark" | "clear";
+
+export interface FavoriteApp {
+  id: string;
+  name: string;
+  target: string;
+  pinned?: boolean;
+}
+
+export interface DockConfig {
+  favorites: FavoriteApp[];
+}
+
+export interface AvailableApp {
+  name: string;
+  target: string;
+  category: string;
+}
+
+export interface OpenWindowCard {
+  hwnd: number;
+  title: string;
+  app_name: string;
+  is_minimized: boolean;
+  is_active: boolean;
+  icon_data_url?: string | null;
+}
 
 export interface DockSettings {
   dockScale: number;
@@ -75,15 +102,16 @@ export const DEFAULT_DOCK_SETTINGS: DockSettings = {
 };
 
 export const DOCK_PRESETS: Record<
-  string,
+  DockPresetId,
   { label: string; patch: Partial<DockSettings> }
 > = {
   minimal: {
-    label: "Minimal Glass",
+    label: "Minimal",
     patch: {
-      bgOpacity: 0.28,
+      bgOpacity: 0.3,
       bgColor: "#0e121c",
       blurIntensity: 16,
+      cornerRadius: 18,
       borderOpacity: 0.12,
       borderWidth: 1,
       shadowIntensity: 0.34,
@@ -93,12 +121,13 @@ export const DOCK_PRESETS: Record<
       reflectionBlur: 8,
     },
   },
-  premium: {
-    label: "Premium Glass",
+  glass: {
+    label: "Glass",
     patch: {
       bgOpacity: 0.38,
       bgColor: "#141b2d",
       blurIntensity: 24,
+      cornerRadius: 18,
       borderOpacity: 0.22,
       borderWidth: 1,
       shadowIntensity: 0.45,
@@ -109,11 +138,12 @@ export const DOCK_PRESETS: Record<
     },
   },
   dark: {
-    label: "Dark Glass",
+    label: "Dark",
     patch: {
-      bgOpacity: 0.62,
+      bgOpacity: 0.65,
       bgColor: "#080b12",
       blurIntensity: 20,
+      cornerRadius: 16,
       borderOpacity: 0.16,
       borderWidth: 1,
       shadowIntensity: 0.55,
@@ -124,11 +154,12 @@ export const DOCK_PRESETS: Record<
     },
   },
   clear: {
-    label: "Clear Dock",
+    label: "Clear",
     patch: {
       bgOpacity: 0.12,
       bgColor: "#ffffff",
       blurIntensity: 10,
+      cornerRadius: 18,
       borderOpacity: 0.1,
       borderWidth: 1,
       shadowIntensity: 0.22,
@@ -139,6 +170,29 @@ export const DOCK_PRESETS: Record<
     },
   },
 };
+
+export function findMatchingWindow(
+  fav: FavoriteApp,
+  openWindows: OpenWindowCard[]
+): OpenWindowCard | undefined {
+  const needle = fav.name.toLowerCase();
+  const targetStem =
+    fav.target
+      .toLowerCase()
+      .replace(".exe", "")
+      .split(/[\\/]/)
+      .pop() || "";
+
+  return openWindows.find((w) => {
+    const appLower = w.app_name.toLowerCase();
+    const titleLower = w.title.toLowerCase();
+    return (
+      appLower.includes(needle) ||
+      titleLower.includes(needle) ||
+      (targetStem.length > 2 && appLower.includes(targetStem))
+    );
+  });
+}
 
 export function hexToRgb(hex: string): string {
   const clean = hex.replace("#", "");

@@ -2,27 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import DockBar, { DockBarApp, DockBarUtil } from "./DockBar";
-import { DEFAULT_DOCK_SETTINGS, DockSettings } from "./dockSettings";
+import {
+  DEFAULT_DOCK_SETTINGS,
+  DockConfig,
+  DockSettings,
+  FavoriteApp,
+  findMatchingWindow,
+  OpenWindowCard,
+} from "./dockSettings";
 import "./taskbar.css";
-
-interface FavoriteApp {
-  id: string;
-  name: string;
-  target: string;
-}
-
-interface DockConfig {
-  favorites: FavoriteApp[];
-}
-
-interface OpenWindowCard {
-  hwnd: number;
-  title: string;
-  app_name: string;
-  is_minimized: boolean;
-  is_active: boolean;
-  icon_data_url?: string | null;
-}
 
 export default function Taskbar() {
   const [expanded, setExpanded] = useState(false);
@@ -98,28 +86,16 @@ export default function Taskbar() {
 
   const apps: DockBarApp[] = useMemo(() => {
     const matchedHwnds = new Set<number>();
-    const list: DockBarApp[] = favorites.map((fav) => {
-      const needle = fav.name.toLowerCase();
-      const targetStem =
-        fav.target
-          .toLowerCase()
-          .replace(".exe", "")
-          .split(/[\\/]/)
-          .pop() || "";
+    const list: DockBarApp[] = [];
 
-      const match = openWindows.find((w) => {
-        const appLower = w.app_name.toLowerCase();
-        const titleLower = w.title.toLowerCase();
-        return (
-          appLower.includes(needle) ||
-          titleLower.includes(needle) ||
-          (targetStem.length > 2 && appLower.includes(targetStem))
-        );
-      });
-
+    for (const fav of favorites) {
+      const match = findMatchingWindow(fav, openWindows);
       if (match) matchedHwnds.add(match.hwnd);
 
-      return {
+      const isPinned = fav.pinned !== false;
+      if (!isPinned && !match) continue;
+
+      list.push({
         key: fav.id,
         label: fav.name,
         isRunning: Boolean(match),
@@ -133,8 +109,8 @@ export default function Taskbar() {
             invoke("launch_app", { target: fav.target }).catch(() => {});
           }
         },
-      };
-    });
+      });
+    }
 
     for (const win of openWindows) {
       if (matchedHwnds.has(win.hwnd)) continue;
@@ -151,7 +127,7 @@ export default function Taskbar() {
       });
     }
 
-    return list.slice(0, 9);
+    return list;
   }, [favorites, openWindows]);
 
   const utils: DockBarUtil[] = useMemo(
