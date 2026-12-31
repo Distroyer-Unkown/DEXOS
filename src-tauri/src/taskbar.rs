@@ -7,12 +7,12 @@ use windows::Win32::Foundation::POINT;
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-const TASKBAR_WINDOW_WIDTH: f64 = 720.0;
-const TASKBAR_WINDOW_HEIGHT: f64 = 104.0;
+const TASKBAR_WINDOW_WIDTH: f64 = 760.0;
+const TASKBAR_WINDOW_HEIGHT: f64 = 116.0;
 const BOTTOM_TRIGGER_PX: f64 = 5.0;
 const TRIGGER_HALF_W: f64 = 240.0;
-const EXPANDED_HALF_W: f64 = 340.0;
-const EXPANDED_H: f64 = 96.0;
+const EXPANDED_HALF_W: f64 = 360.0;
+const EXPANDED_H: f64 = 108.0;
 
 static TASKBAR_ENABLED: AtomicBool = AtomicBool::new(true);
 

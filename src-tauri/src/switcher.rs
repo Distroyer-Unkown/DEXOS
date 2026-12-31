@@ -8,10 +8,12 @@ use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 #[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
-    SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HALFTONE,
-    SRCCOPY,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetDIBits, GetObjectW,
+    ReleaseDC, SelectObject, SetStretchBltMode, StretchBlt, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, DIB_RGB_COLORS, HALFTONE, SRCCOPY,
 };
+#[cfg(windows)]
+use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
 #[cfg(windows)]
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 #[cfg(windows)]
@@ -24,11 +26,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
 };
 #[cfg(windows)]
+use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetMessageW,
-    GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, MSG,
-    SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WM_HOTKEY, WS_EX_TOOLWINDOW,
+    BringWindowToTop, DestroyIcon, EnumWindows, GetClassNameW, GetForegroundWindow, GetIconInfo,
+    GetMessageW, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE,
+    ICONINFO, MSG, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WM_HOTKEY, WS_EX_TOOLWINDOW,
 };
 
 #[derive(Serialize, Clone)]
@@ -39,6 +43,7 @@ pub struct OpenWindowCard {
     pub is_minimized: bool,
     pub is_active: bool,
     pub preview_data_url: Option<String>,
+    pub icon_data_url: Option<String>,
 }
 
 #[cfg(windows)]
@@ -95,15 +100,120 @@ fn friendly_app_name(exe_name: &str) -> String {
 }
 
 #[cfg(windows)]
-fn get_process_app_name(hwnd: HWND) -> String {
+fn extract_exe_icon_data_url(exe_path: &str) -> Option<String> {
+    let wide: Vec<u16> = exe_path.encode_utf16().chain(Some(0)).collect();
+    let mut shfi = SHFILEINFOW::default();
+    let res = unsafe {
+        SHGetFileInfoW(
+            windows::core::PCWSTR(wide.as_ptr()),
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            Some(&mut shfi),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        )
+    };
+    if res == 0 || shfi.hIcon.is_invalid() {
+        return None;
+    }
+
+    let mut icon_info = ICONINFO::default();
+    if unsafe { GetIconInfo(shfi.hIcon, &mut icon_info) }.is_err() {
+        unsafe {
+            let _ = DestroyIcon(shfi.hIcon);
+        }
+        return None;
+    }
+
+    let mut bmp_info = BITMAP::default();
+    let got_obj = unsafe {
+        GetObjectW(
+            icon_info.hbmColor.into(),
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut bmp_info as *mut BITMAP as *mut _),
+        )
+    };
+
+    let mut result = None;
+    if got_obj > 0 && bmp_info.bmWidth > 0 && bmp_info.bmHeight > 0 {
+        let w = bmp_info.bmWidth;
+        let h = bmp_info.bmHeight;
+        let screen_dc = unsafe { GetDC(None) };
+        if !screen_dc.is_invalid() {
+            let mut bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w,
+                    biHeight: h,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let pixel_len = (w * h * 4) as usize;
+            let mut pixels = vec![0u8; pixel_len];
+            let scanlines = unsafe {
+                GetDIBits(
+                    screen_dc,
+                    icon_info.hbmColor,
+                    0,
+                    h as u32,
+                    Some(pixels.as_mut_ptr() as *mut _),
+                    &mut bmi,
+                    DIB_RGB_COLORS,
+                )
+            };
+            unsafe {
+                let _ = ReleaseDC(None, screen_dc);
+            }
+            if scanlines > 0 {
+                let file_size = (54 + pixel_len) as u32;
+                let mut bmp = Vec::with_capacity(file_size as usize);
+                bmp.extend_from_slice(b"BM");
+                bmp.extend_from_slice(&file_size.to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&54u32.to_le_bytes());
+                bmp.extend_from_slice(&40u32.to_le_bytes());
+                bmp.extend_from_slice(&w.to_le_bytes());
+                bmp.extend_from_slice(&h.to_le_bytes());
+                bmp.extend_from_slice(&1u16.to_le_bytes());
+                bmp.extend_from_slice(&32u16.to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&(pixel_len as u32).to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&0u32.to_le_bytes());
+                bmp.extend_from_slice(&pixels);
+                result = Some(format!("data:image/bmp;base64,{}", base64_encode(&bmp)));
+            }
+        }
+    }
+
+    unsafe {
+        if !icon_info.hbmColor.is_invalid() {
+            let _ = DeleteObject(icon_info.hbmColor.into());
+        }
+        if !icon_info.hbmMask.is_invalid() {
+            let _ = DeleteObject(icon_info.hbmMask.into());
+        }
+        let _ = DestroyIcon(shfi.hIcon);
+    }
+
+    result
+}
+
+#[cfg(windows)]
+fn get_process_info(hwnd: HWND) -> (String, Option<String>) {
     let mut pid = 0u32;
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         if pid == 0 {
-            return "App".into();
+            return ("App".into(), None);
         }
         let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return "App".into();
+            return ("App".into(), None);
         };
         let mut buf = [0u16; 260];
         let mut len = buf.len() as u32;
@@ -117,10 +227,11 @@ fn get_process_app_name(hwnd: HWND) -> String {
         if ok.is_ok() && len > 0 {
             let full = String::from_utf16_lossy(&buf[..len as usize]);
             let file = full.split(['\\', '/']).last().unwrap_or("App");
-            return friendly_app_name(file);
+            let icon = extract_exe_icon_data_url(&full);
+            return (friendly_app_name(file), icon);
         }
     }
-    "App".into()
+    ("App".into(), None)
 }
 
 #[cfg(windows)]
@@ -344,7 +455,7 @@ unsafe extern "system" fn enum_switcher_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
         return BOOL(0);
     }
 
-    let app_name = get_process_app_name(hwnd);
+    let (app_name, icon_data_url) = get_process_info(hwnd);
     let is_minimized = IsIconic(hwnd).as_bool();
     let preview_data_url = if ctx.capture_allowed {
         capture_window_thumbnail(hwnd)
@@ -359,6 +470,7 @@ unsafe extern "system" fn enum_switcher_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
         is_minimized,
         is_active: raw == ctx.fg_hwnd,
         preview_data_url,
+        icon_data_url,
     });
 
     BOOL(1)

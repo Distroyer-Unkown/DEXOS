@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  AppWindow,
-  FileText,
-  Layers,
-  Settings,
-  Timer,
-} from "lucide-react";
+import AppIcon from "./AppIcons";
 import "./taskbar.css";
 
 interface FavoriteApp {
@@ -26,15 +20,16 @@ interface OpenWindowCard {
   app_name: string;
   is_minimized: boolean;
   is_active: boolean;
+  icon_data_url?: string | null;
 }
 
 interface DockAppItem {
   key: string;
   label: string;
-  initial: string;
   runningHwnd: number | null;
   isActive: boolean;
   target?: string;
+  iconDataUrl?: string | null;
 }
 
 export default function Taskbar() {
@@ -94,11 +89,12 @@ export default function Taskbar() {
     const matchedHwnds = new Set<number>();
     const items: DockAppItem[] = favorites.map((fav) => {
       const needle = fav.name.toLowerCase();
-      const targetStem = fav.target
-        .toLowerCase()
-        .replace(".exe", "")
-        .split(/[\\/]/)
-        .pop() || "";
+      const targetStem =
+        fav.target
+          .toLowerCase()
+          .replace(".exe", "")
+          .split(/[\\/]/)
+          .pop() || "";
 
       const match = openWindows.find((w) => {
         const appLower = w.app_name.toLowerCase();
@@ -115,10 +111,10 @@ export default function Taskbar() {
       return {
         key: fav.id,
         label: fav.name,
-        initial: fav.name.charAt(0).toUpperCase(),
         runningHwnd: match ? match.hwnd : null,
         isActive: match ? match.is_active : false,
         target: fav.target,
+        iconDataUrl: match?.icon_data_url ?? null,
       };
     });
 
@@ -128,9 +124,9 @@ export default function Taskbar() {
       items.push({
         key: `win-${win.hwnd}`,
         label: win.app_name,
-        initial: win.app_name.charAt(0).toUpperCase(),
         runningHwnd: win.hwnd,
         isActive: win.is_active,
+        iconDataUrl: win.icon_data_url ?? null,
       });
     }
 
@@ -158,8 +154,13 @@ export default function Taskbar() {
               aria-label={item.label}
             >
               <span className="dock-tooltip">{item.label}</span>
-              <span className="dock-app-glyph">
-                {item.initial || <AppWindow size={16} />}
+              <span className="dock-icon-slot">
+                <AppIcon
+                  name={item.label}
+                  target={item.target}
+                  iconDataUrl={item.iconDataUrl}
+                  size={46}
+                />
               </span>
               {item.runningHwnd !== null && <span className="dock-active-dot" />}
             </button>
@@ -176,8 +177,8 @@ export default function Taskbar() {
             aria-label="Task Deck"
           >
             <span className="dock-tooltip">Task Deck</span>
-            <span className="dock-app-glyph util">
-              <Layers size={16} />
+            <span className="dock-icon-slot">
+              <AppIcon name="Task Deck" size={46} />
             </span>
           </button>
 
@@ -195,8 +196,8 @@ export default function Taskbar() {
             aria-label="Focus Mode"
           >
             <span className="dock-tooltip">Focus Mode</span>
-            <span className="dock-app-glyph util">
-              <Timer size={16} />
+            <span className="dock-icon-slot">
+              <AppIcon name="Focus Mode" size={46} />
             </span>
             {focusOn && <span className="dock-active-dot" />}
           </button>
@@ -212,11 +213,11 @@ export default function Taskbar() {
                 .then((res) => setNotionOn(notionOn ? false : res))
                 .catch(() => {})
             }
-            aria-label="Notion Tasks"
+            aria-label="Notion"
           >
             <span className="dock-tooltip">Notion</span>
-            <span className="dock-app-glyph util">
-              <FileText size={16} />
+            <span className="dock-icon-slot">
+              <AppIcon name="Notion" size={46} />
             </span>
             {notionOn && <span className="dock-active-dot" />}
           </button>
@@ -228,8 +229,8 @@ export default function Taskbar() {
             aria-label="DEXOS Hub"
           >
             <span className="dock-tooltip">DEXOS Hub</span>
-            <span className="dock-app-glyph util">
-              <Settings size={16} />
+            <span className="dock-icon-slot">
+              <AppIcon name="DEXOS Hub" size={46} />
             </span>
           </button>
         </div>
