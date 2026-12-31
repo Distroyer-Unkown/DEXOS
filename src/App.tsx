@@ -594,8 +594,8 @@ export default function App() {
                 {folderFx.stretch_anim_enabled ? "Active" : "Off"}
               </span>
             </div>
-            <h3>Folder Stretch Open</h3>
-            <p>Stretches new File Explorer windows out from the folder icon</p>
+            <h3>macOS Window Open FX</h3>
+            <p>120fps spring stretch &amp; fade when opening folders or apps</p>
             <button
               type="button"
               className="module-toggle-btn"

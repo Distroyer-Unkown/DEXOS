@@ -3,19 +3,20 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 #[cfg(windows)]
 use windows::core::BOOL;
 #[cfg(windows)]
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, POINT, RECT};
 #[cfg(windows)]
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetCursorPos, GetWindowRect, IsWindowVisible, IsZoomed,
-    SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+    EnumWindows, GetClassNameW, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+    IsIconic, IsWindowVisible, IsZoomed, SetLayeredWindowAttributes, SetWindowLongW, SetWindowPos,
+    GWL_EXSTYLE, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOZORDER, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
 };
 #[cfg(windows)]
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -179,8 +180,15 @@ pub fn set_folder_anim_enabled(app: AppHandle, enabled: bool) -> FolderFxStatus 
 }
 
 #[cfg(windows)]
-unsafe extern "system" fn collect_explorer_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    if !IsWindowVisible(hwnd).as_bool() {
+unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return BOOL(1);
+    }
+    let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+    if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
+        return BOOL(1);
+    }
+    if GetWindowTextLengthW(hwnd) <= 0 {
         return BOOL(1);
     }
     let mut cls = [0u16; 64];
@@ -189,19 +197,30 @@ unsafe extern "system" fn collect_explorer_cb(hwnd: HWND, lparam: LPARAM) -> BOO
         return BOOL(1);
     }
     let class_name = String::from_utf16_lossy(&cls[..len as usize]);
-    if class_name == "CabinetWClass" {
-        let set = &mut *(lparam.0 as *mut Vec<isize>);
-        set.push(hwnd.0 as isize);
+    if matches!(
+        class_name.as_str(),
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow"
+    ) {
+        return BOOL(1);
     }
+    let mut rect = RECT::default();
+    if GetWindowRect(hwnd, &mut rect).is_err() {
+        return BOOL(1);
+    }
+    if (rect.right - rect.left) < 220 || (rect.bottom - rect.top) < 160 {
+        return BOOL(1);
+    }
+    let list = &mut *(lparam.0 as *mut Vec<isize>);
+    list.push(hwnd.0 as isize);
     BOOL(1)
 }
 
 #[cfg(windows)]
-fn list_explorer_hwnds() -> Vec<isize> {
+fn list_app_hwnds() -> Vec<isize> {
     let mut list = Vec::new();
     unsafe {
         let _ = EnumWindows(
-            Some(collect_explorer_cb),
+            Some(collect_app_windows_cb),
             LPARAM(&mut list as *mut _ as isize),
         );
     }
@@ -209,7 +228,7 @@ fn list_explorer_hwnds() -> Vec<isize> {
 }
 
 #[cfg(windows)]
-fn animate_explorer_from_cursor(hwnd: HWND) {
+fn animate_window_macos_spring(hwnd: HWND) {
     unsafe {
         if IsZoomed(hwnd).as_bool() {
             return;
@@ -218,29 +237,47 @@ fn animate_explorer_from_cursor(hwnd: HWND) {
         if GetWindowRect(hwnd, &mut target).is_err() {
             return;
         }
-        let target_w = (target.right - target.left).max(200);
-        let target_h = (target.bottom - target.top).max(160);
+        let target_w = (target.right - target.left).max(240);
+        let target_h = (target.bottom - target.top).max(180);
 
         let mut pt = POINT::default();
         if GetCursorPos(&mut pt).is_err() {
             return;
         }
 
-        let start_w = 96.0;
-        let start_h = 72.0;
-        let start_x = pt.x as f64 - start_w / 2.0;
-        let start_y = pt.y as f64 - start_h / 2.0;
+        let orig_ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        let was_layered = (orig_ex as u32 & WS_EX_LAYERED.0) != 0;
+        if !was_layered {
+            let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, orig_ex | WS_EX_LAYERED.0 as i32);
+        }
 
-        let steps = 28;
-        for step in 1..=steps {
-            let p = step as f64 / steps as f64;
-            // Smooth ease-out cubic stretch curve
-            let ease = 1.0 - (1.0 - p).powi(3);
-            let cur_x = (start_x + (target.left as f64 - start_x) * ease).round() as i32;
-            let cur_y = (start_y + (target.top as f64 - start_y) * ease).round() as i32;
+        let start_w = target_w as f64 * 0.62;
+        let start_h = target_h as f64 * 0.62;
+        // Blend between cursor origin and target center for a natural macOS-like launch
+        let target_cx = target.left as f64 + target_w as f64 / 2.0;
+        let target_cy = target.top as f64 + target_h as f64 / 2.0;
+        let start_cx = pt.x as f64 * 0.45 + target_cx * 0.55;
+        let start_cy = pt.y as f64 * 0.45 + target_cy * 0.55;
+
+        let duration = Duration::from_millis(230);
+        let started = Instant::now();
+
+        loop {
+            let elapsed = started.elapsed();
+            let p = (elapsed.as_secs_f64() / duration.as_secs_f64()).min(1.0);
+            // Smooth macOS-like spring ease-out with subtle 1.5% overshoot
+            let inv = 1.0 - p;
+            let ease = 1.0 - inv * inv * inv * (1.0 - 0.18 * p);
+
             let cur_w = (start_w + (target_w as f64 - start_w) * ease).round() as i32;
             let cur_h = (start_h + (target_h as f64 - start_h) * ease).round() as i32;
+            let cur_cx = start_cx + (target_cx - start_cx) * ease;
+            let cur_cy = start_cy + (target_cy - start_cy) * ease;
+            let cur_x = (cur_cx - cur_w as f64 / 2.0).round() as i32;
+            let cur_y = (cur_cy - cur_h as f64 / 2.0).round() as i32;
 
+            let alpha = (60.0 + 195.0 * (1.0 - inv * inv)).round().clamp(0.0, 255.0) as u8;
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
             let _ = SetWindowPos(
                 hwnd,
                 None,
@@ -250,26 +287,46 @@ fn animate_explorer_from_cursor(hwnd: HWND) {
                 cur_h,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
+
+            if p >= 1.0 {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(8));
         }
+
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        if !was_layered {
+            let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, orig_ex);
+        }
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            target.left,
+            target.top,
+            target_w,
+            target_h,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }
 
 pub fn start_explorer_animator() {
     #[cfg(windows)]
     std::thread::spawn(|| {
-        let mut seen: HashSet<isize> = list_explorer_hwnds().into_iter().collect();
+        let mut seen: HashSet<isize> = list_app_hwnds().into_iter().collect();
 
         loop {
-            std::thread::sleep(Duration::from_millis(14));
-            let current = list_explorer_hwnds();
+            std::thread::sleep(Duration::from_millis(10));
+            let current = list_app_hwnds();
             let current_set: HashSet<isize> = current.iter().copied().collect();
 
             if FOLDER_ANIM_ENABLED.load(Ordering::Relaxed) {
                 for raw_hwnd in current {
                     if !seen.contains(&raw_hwnd) {
-                        let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
-                        animate_explorer_from_cursor(hwnd);
+                        std::thread::spawn(move || {
+                            let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
+                            animate_window_macos_spring(hwnd);
+                        });
                     }
                 }
             }
