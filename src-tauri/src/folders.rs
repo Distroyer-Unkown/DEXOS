@@ -9,14 +9,14 @@ use tauri::{AppHandle, Manager};
 #[cfg(windows)]
 use windows::core::BOOL;
 #[cfg(windows)]
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 #[cfg(windows)]
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetCursorPos, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
-    IsIconic, IsWindowVisible, IsZoomed, SetLayeredWindowAttributes, SetWindowLongW, SetWindowPos,
-    GWL_EXSTYLE, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOZORDER, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    EnumWindows, GetClassNameW, GetCursorPos, GetWindowLongW, GetWindowRect, IsIconic,
+    IsWindowVisible, IsZoomed, SetWindowPos, GWL_EXSTYLE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+    SWP_NOZORDER, WS_EX_TOOLWINDOW,
 };
 #[cfg(windows)]
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -188,9 +188,6 @@ unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> 
     if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
         return BOOL(1);
     }
-    if GetWindowTextLengthW(hwnd) <= 0 {
-        return BOOL(1);
-    }
     let mut cls = [0u16; 64];
     let len = GetClassNameW(hwnd, &mut cls);
     if len <= 0 {
@@ -199,7 +196,13 @@ unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> 
     let class_name = String::from_utf16_lossy(&cls[..len as usize]);
     if matches!(
         class_name.as_str(),
-        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow"
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "Windows.UI.Core.CoreWindow"
+            | "ForegroundStaging"
+            | "ApplicationFrameWindow"
     ) {
         return BOOL(1);
     }
@@ -207,7 +210,7 @@ unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> 
     if GetWindowRect(hwnd, &mut rect).is_err() {
         return BOOL(1);
     }
-    if (rect.right - rect.left) < 220 || (rect.bottom - rect.top) < 160 {
+    if (rect.right - rect.left) < 260 || (rect.bottom - rect.top) < 180 {
         return BOOL(1);
     }
     let list = &mut *(lparam.0 as *mut Vec<isize>);
@@ -237,7 +240,7 @@ fn animate_window_macos_spring(hwnd: HWND) {
         if GetWindowRect(hwnd, &mut target).is_err() {
             return;
         }
-        let target_w = (target.right - target.left).max(240);
+        let target_w = (target.right - target.left).max(260);
         let target_h = (target.bottom - target.top).max(180);
 
         let mut pt = POINT::default();
@@ -245,29 +248,21 @@ fn animate_window_macos_spring(hwnd: HWND) {
             return;
         }
 
-        let orig_ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
-        let was_layered = (orig_ex as u32 & WS_EX_LAYERED.0) != 0;
-        if !was_layered {
-            let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, orig_ex | WS_EX_LAYERED.0 as i32);
-        }
-
-        let start_w = target_w as f64 * 0.62;
-        let start_h = target_h as f64 * 0.62;
-        // Blend between cursor origin and target center for a natural macOS-like launch
+        let start_w = (target_w as f64 * 0.35).max(120.0);
+        let start_h = (target_h as f64 * 0.35).max(90.0);
         let target_cx = target.left as f64 + target_w as f64 / 2.0;
         let target_cy = target.top as f64 + target_h as f64 / 2.0;
-        let start_cx = pt.x as f64 * 0.45 + target_cx * 0.55;
-        let start_cy = pt.y as f64 * 0.45 + target_cy * 0.55;
+        let start_cx = pt.x as f64;
+        let start_cy = pt.y as f64;
 
-        let duration = Duration::from_millis(230);
+        let duration = Duration::from_millis(260);
         let started = Instant::now();
 
         loop {
             let elapsed = started.elapsed();
             let p = (elapsed.as_secs_f64() / duration.as_secs_f64()).min(1.0);
-            // Smooth macOS-like spring ease-out with subtle 1.5% overshoot
             let inv = 1.0 - p;
-            let ease = 1.0 - inv * inv * inv * (1.0 - 0.18 * p);
+            let ease = 1.0 - inv * inv * inv * (1.0 - 0.16 * p);
 
             let cur_w = (start_w + (target_w as f64 - start_w) * ease).round() as i32;
             let cur_h = (start_h + (target_h as f64 - start_h) * ease).round() as i32;
@@ -276,8 +271,6 @@ fn animate_window_macos_spring(hwnd: HWND) {
             let cur_x = (cur_cx - cur_w as f64 / 2.0).round() as i32;
             let cur_y = (cur_cy - cur_h as f64 / 2.0).round() as i32;
 
-            let alpha = (60.0 + 195.0 * (1.0 - inv * inv)).round().clamp(0.0, 255.0) as u8;
-            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
             let _ = SetWindowPos(
                 hwnd,
                 None,
@@ -285,7 +278,7 @@ fn animate_window_macos_spring(hwnd: HWND) {
                 cur_y,
                 cur_w,
                 cur_h,
-                SWP_NOZORDER | SWP_NOACTIVATE,
+                SWP_ASYNCWINDOWPOS | SWP_NOZORDER | SWP_NOACTIVATE,
             );
 
             if p >= 1.0 {
@@ -294,10 +287,6 @@ fn animate_window_macos_spring(hwnd: HWND) {
             std::thread::sleep(Duration::from_millis(8));
         }
 
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-        if !was_layered {
-            let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, orig_ex);
-        }
         let _ = SetWindowPos(
             hwnd,
             None,
@@ -305,7 +294,7 @@ fn animate_window_macos_spring(hwnd: HWND) {
             target.top,
             target_w,
             target_h,
-            SWP_NOZORDER | SWP_NOACTIVATE,
+            SWP_ASYNCWINDOWPOS | SWP_NOZORDER | SWP_NOACTIVATE,
         );
     }
 }
