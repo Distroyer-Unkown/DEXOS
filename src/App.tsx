@@ -534,7 +534,7 @@ export default function App() {
               <div className="module-icon">
                 <Layers size={18} />
               </div>
-              <span className="module-badge badge-active">Ctrl+Alt+K</span>
+              <span className="module-badge badge-active">Ctrl+Space</span>
             </div>
             <h3>Task Deck Switcher</h3>
             <p>3D card-stack task manager with shuffle animation &amp; live previews</p>

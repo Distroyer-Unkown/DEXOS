@@ -2,11 +2,6 @@ import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Layers, LayoutGrid, X } from "lucide-react";
-import {
-  useShortcutContext,
-  useShortcuts,
-} from "../keyboard/KeyboardShortcutManager";
-import { createTaskManagerShortcuts } from "../keyboard/controllers";
 import CardStack from "./CardStack";
 import { OpenWindowCard, SwitcherMode } from "./types";
 import "./switcher.css";
@@ -74,22 +69,37 @@ export default function TaskManagerController() {
     return () => unlistenStep?.();
   }, [stepSelection]);
 
-  useShortcutContext("task_manager", true);
-  useShortcuts(
-    createTaskManagerShortcuts({
-      onNext: () => stepSelection(1),
-      onPrev: () => stepSelection(-1),
-      onActivate: () => {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        dismiss();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
         if (cards[selectedIndex]) {
           activateCard(cards[selectedIndex]);
         }
-      },
-      onDismiss: dismiss,
-      onToggleSpread: () =>
-        setMode((m) => (m === "deck" ? "expanded" : "deck")),
-    }),
-    [activateCard, cards, dismiss, selectedIndex, stepSelection]
-  );
+      } else if (
+        e.key === "ArrowRight" ||
+        (e.key === "Tab" && !e.shiftKey) ||
+        (e.ctrlKey && e.code === "Space" && !e.shiftKey)
+      ) {
+        e.preventDefault();
+        stepSelection(1);
+      } else if (
+        e.key === "ArrowLeft" ||
+        (e.key === "Tab" && e.shiftKey) ||
+        (e.ctrlKey && e.code === "Space" && e.shiftKey)
+      ) {
+        e.preventDefault();
+        stepSelection(-1);
+      } else if (e.key.toLowerCase() === "e") {
+        setMode((m) => (m === "deck" ? "expanded" : "deck"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activateCard, cards, dismiss, selectedIndex, stepSelection]);
 
   const handleWheel = (e: React.WheelEvent) => {
     const now = performance.now();
@@ -191,7 +201,7 @@ export default function TaskManagerController() {
       />
 
       <div className="switcher-hints">
-        <span>Ctrl+Alt+K / Tab / ← → to shuffle</span>
+        <span>Ctrl+Space / ← / → to shuffle</span>
         <span>Enter or Click front card to focus</span>
         <span>E to {mode === "deck" ? "spread" : "stack"}</span>
         <span>Esc to dismiss</span>

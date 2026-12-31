@@ -8,11 +8,7 @@ import FocusWidget from "./FocusWidget";
 import Island from "./Island";
 import NotionWidget from "./NotionWidget";
 import TaskManagerController from "./switcher/TaskManagerController";
-import { keyboardShortcutManager } from "./keyboard/KeyboardShortcutManager";
-import { createDesktopShortcuts } from "./keyboard/controllers";
 import "./styles.css";
-
-keyboardShortcutManager.registerMany(createDesktopShortcuts());
 
 interface PerfCfg {
   reduced_blur: boolean;

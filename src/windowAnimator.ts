@@ -2,11 +2,6 @@ import { CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  useShortcutContext,
-  useShortcuts,
-} from "./keyboard/KeyboardShortcutManager";
-import { createWindowShortcuts } from "./keyboard/controllers";
 
 export type WindowAnimPhase =
   | "mounting"
@@ -204,20 +199,24 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       .catch(() => {});
   }, [widgetId]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        requestClose();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        requestMinimize();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [requestClose, requestMinimize]);
+
   const isClosing =
     phase === "closing" ||
     phase === "closed" ||
     phase === "minimizing" ||
     phase === "minimized";
-
-  useShortcutContext("app", !isClosing);
-  useShortcuts(
-    createWindowShortcuts({
-      onClose: () => requestClose(),
-      onMinimize: () => requestMinimize(),
-    }),
-    [requestClose, requestMinimize]
-  );
 
   const animStyle: CSSProperties = (() => {
     if (reducedMotion) {
