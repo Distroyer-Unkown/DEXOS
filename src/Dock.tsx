@@ -243,28 +243,20 @@ export default function Dock() {
     }
   }, [activeCategory, config, focusOn, notionOn, iconsVisible]);
 
-  const innerTop = 254;
-  const innerBottom = 106;
+  const innerTop = 252;
+  const innerBottom = 108;
   const innerGap = 4;
   const innerSpan =
     (innerTop - innerBottom - innerGap * (categories.length - 1)) /
     categories.length;
 
   const outerCount = Math.max(subActions.length, 1);
-  const outerSliceSpan = 26;
+  const outerSliceSpan = 30;
   const outerGap = 4;
   const outerTotal = outerCount * outerSliceSpan + (outerCount - 1) * outerGap;
   const outerTop = 180 + outerTotal / 2;
 
   const activeCatMeta = categories.find((c) => c.id === activeCategory);
-
-  const ticks = useMemo(() => {
-    const arr: number[] = [];
-    for (let a = 100; a <= 260; a += 6) {
-      arr.push(a);
-    }
-    return arr;
-  }, []);
 
   return (
     <div className={`dock-root ${expanded ? "is-expanded" : "is-hidden"}`}>
@@ -285,57 +277,32 @@ export default function Dock() {
         >
           <defs>
             <radialGradient id="glassGrad" cx="70%" cy="50%" r="80%">
-              <stop offset="0%" stopColor="rgba(255,255,255,0.2)" />
-              <stop offset="100%" stopColor="rgba(255,255,255,0.08)" />
+              <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+              <stop offset="100%" stopColor="rgba(255,255,255,0.12)" />
             </radialGradient>
             <radialGradient id="activeGrad" cx="50%" cy="50%" r="75%">
-              <stop offset="0%" stopColor="rgba(20,24,34,0.88)" />
-              <stop offset="100%" stopColor="rgba(10,13,20,0.94)" />
+              <stop offset="0%" stopColor="rgba(24,28,38,0.82)" />
+              <stop offset="100%" stopColor="rgba(12,15,22,0.88)" />
             </radialGradient>
             <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
               <feDropShadow
                 dx="-2"
                 dy="2"
-                stdDeviation="4"
-                floodColor="rgba(0,0,0,0.28)"
+                stdDeviation="3"
+                floodColor="rgba(0,0,0,0.16)"
               />
             </filter>
           </defs>
 
-          {/* Outer dial ticks */}
-          <g className={`dial-ticks ${activeCategory ? "has-sub" : ""}`}>
-            {ticks.map((angle, i) => {
-              const major = i % 4 === 0;
-              const p1 = polarToCartesian(CX, CY, major ? 162 : 165, angle);
-              const p2 = polarToCartesian(CX, CY, 169, angle);
-              return (
-                <line
-                  key={angle}
-                  x1={p1.x}
-                  y1={p1.y}
-                  x2={p2.x}
-                  y2={p2.y}
-                  stroke={
-                    major
-                      ? "rgba(255,255,255,0.42)"
-                      : "rgba(255,255,255,0.16)"
-                  }
-                  strokeWidth={major ? 1.3 : 0.9}
-                  strokeLinecap="round"
-                />
-              );
-            })}
-          </g>
-
-          {/* Outer Sub-Ring: Stretches outward only when a category is hovered */}
+          {/* Outer Sub-Ring: Sleek curved pill arcs */}
           <g className={`outer-ring ${activeCategory ? "is-open" : ""}`}>
             {subActions.map((item, idx) => {
               const a2 = outerTop - idx * (outerSliceSpan + outerGap);
               const a1 = a2 - outerSliceSpan;
               const mid = (a1 + a2) / 2;
               const isHov = hoveredSub === item.id;
-              const rIn = 110;
-              const rOut = 152;
+              const rIn = 100;
+              const rOut = 136;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
@@ -347,7 +314,7 @@ export default function Dock() {
                   onClick={item.onClick}
                 >
                   <path
-                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 8)}
+                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 11)}
                     fill={isHov ? "url(#activeGrad)" : "url(#glassGrad)"}
                     stroke={
                       isHov
@@ -373,7 +340,7 @@ export default function Dock() {
             })}
           </g>
 
-          {/* Inner Ring: Category slices */}
+          {/* Inner Ring: Sleek curved category pills */}
           <g className="inner-ring">
             {categories.map((cat, idx) => {
               const a2 = innerTop - idx * (innerSpan + innerGap);
@@ -381,7 +348,7 @@ export default function Dock() {
               const mid = (a1 + a2) / 2;
               const isSelected = activeCategory === cat.id;
               const rIn = 58;
-              const rOut = 100;
+              const rOut = 93;
               const labelPos = polarToCartesian(CX, CY, (rIn + rOut) / 2, mid);
 
               return (
@@ -394,7 +361,7 @@ export default function Dock() {
                   }}
                 >
                   <path
-                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 8)}
+                    d={describeRoundedArcWedge(CX, CY, rIn, rOut, a1, a2, 11)}
                     fill={isSelected ? "url(#activeGrad)" : "url(#glassGrad)"}
                     stroke={
                       isSelected
