@@ -4,6 +4,7 @@ import {
   Activity,
   Columns2,
   Cpu,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -84,6 +85,20 @@ interface AuditEntry {
   action: string;
 }
 
+interface DexosUpdateInfo {
+  current_version: string;
+  latest_sha: string;
+  latest_message: string;
+  repo_url: string;
+}
+
+interface AppUpdateItem {
+  name: string;
+  id: string;
+  current_version: string;
+  available_version: string;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -122,6 +137,11 @@ export default function App() {
   const [tweaks, setTweaks] = useState<TweakStatus[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [tweakError, setTweakError] = useState("");
+  const [dexosUpdate, setDexosUpdate] = useState<DexosUpdateInfo | null>(null);
+  const [appUpdates, setAppUpdates] = useState<AppUpdateItem[]>([]);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState("");
 
   useEffect(() => {
     invoke<SystemInfo>("get_system_info")
@@ -300,6 +320,34 @@ export default function App() {
           .catch(() => {});
       })
       .catch((err) => setTweakError(String(err)));
+  };
+
+  const handleCheckUpdates = () => {
+    setCheckingUpdates(true);
+    setUpdateStatus("");
+    Promise.allSettled([
+      invoke<DexosUpdateInfo>("check_dexos_update").then(setDexosUpdate),
+      invoke<AppUpdateItem[]>("check_app_updates").then(setAppUpdates),
+    ])
+      .then((results) => {
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed && failed.status === "rejected") {
+          setUpdateStatus(String(failed.reason));
+        }
+      })
+      .finally(() => setCheckingUpdates(false));
+  };
+
+  const handleUpgradeApp = (id: string) => {
+    setUpdatingAppId(id);
+    setUpdateStatus("");
+    invoke<string>("upgrade_app", { id })
+      .then((msg) => {
+        setUpdateStatus(msg);
+        return invoke<AppUpdateItem[]>("check_app_updates").then(setAppUpdates);
+      })
+      .catch((err) => setUpdateStatus(String(err)))
+      .finally(() => setUpdatingAppId(null));
   };
 
   const widgetsList = [
@@ -793,6 +841,85 @@ export default function App() {
                     >
                       {entry.action}
                     </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="modules-section">
+        <div className="section-heading">
+          <Download size={14} />
+          <h2>Local Update Checker</h2>
+        </div>
+
+        <div className="dock-manager-grid">
+          <div className="module-card">
+            <div className="cleaner-top-row">
+              <h3>DEXOS &amp; Installed Apps</h3>
+              <button
+                type="button"
+                className="module-toggle-btn inline-add-btn compact-btn"
+                onClick={handleCheckUpdates}
+                disabled={checkingUpdates}
+              >
+                <Download size={13} />
+                {checkingUpdates ? "Checking..." : "Check Updates"}
+              </button>
+            </div>
+
+            {dexosUpdate && (
+              <div className="manager-list">
+                <div className="manager-row">
+                  <div>
+                    <span className="manager-name">
+                      DEXOS v{dexosUpdate.current_version} • Latest{" "}
+                      {dexosUpdate.latest_sha}
+                    </span>
+                    <span className="manager-sub">
+                      {dexosUpdate.latest_message}
+                    </span>
+                  </div>
+                  <span className="module-badge badge-active">GitHub</span>
+                </div>
+              </div>
+            )}
+
+            {updateStatus && <p className="cleaner-status">{updateStatus}</p>}
+            {!dexosUpdate && appUpdates.length === 0 && !checkingUpdates && (
+              <p className="cleaner-hint" style={{ marginTop: 12 }}>
+                On-demand only. Click Check Updates to inspect DEXOS on GitHub
+                and installed Windows apps via winget.
+              </p>
+            )}
+          </div>
+
+          <div className="module-card">
+            <h3>Available App Updates ({appUpdates.length})</h3>
+            <div className="manager-list">
+              {appUpdates.length === 0 ? (
+                <p className="cleaner-hint">
+                  No pending app updates detected yet.
+                </p>
+              ) : (
+                appUpdates.slice(0, 12).map((app) => (
+                  <div key={app.id} className="manager-row">
+                    <div>
+                      <span className="manager-name">{app.name}</span>
+                      <span className="manager-sub">
+                        {app.current_version} → {app.available_version}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="tweak-pill-btn apply"
+                      disabled={updatingAppId === app.id}
+                      onClick={() => handleUpgradeApp(app.id)}
+                    >
+                      {updatingAppId === app.id ? "Updating..." : "Update"}
+                    </button>
                   </div>
                 ))
               )}

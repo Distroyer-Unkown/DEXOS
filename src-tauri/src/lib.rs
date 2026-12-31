@@ -3,6 +3,7 @@ mod dock;
 mod island;
 mod notion;
 mod tweaks;
+mod updater;
 mod widgets;
 
 use serde::Serialize;
@@ -70,6 +71,9 @@ pub fn run() {
             tweaks::get_tweak_audit_log,
             tweaks::apply_tweak,
             tweaks::rollback_tweak,
+            updater::check_dexos_update,
+            updater::check_app_updates,
+            updater::upgrade_app,
         ])
         .setup(|app| {
             island::position_island(app.handle());
