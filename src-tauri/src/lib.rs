@@ -83,6 +83,8 @@ pub fn run() {
             folders::set_folder_anim_enabled,
             window_manager::get_reduced_motion,
             window_manager::animate_open_widget,
+            window_manager::window_ready,
+            window_manager::mark_window_open,
             window_manager::animate_close_widget,
             window_manager::finish_hide_widget,
             window_manager::animate_minimize_widget,

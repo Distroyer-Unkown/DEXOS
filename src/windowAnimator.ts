@@ -4,25 +4,26 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type WindowAnimPhase =
+  | "mounting"
   | "opening"
   | "open"
   | "closing"
+  | "closed"
   | "minimizing"
   | "minimized"
   | "restoring";
 
 interface WindowAnimPayload {
-  action: "open" | "close" | "minimize" | "restore";
+  action: "prepare-open" | "prepare-restore" | "start-open" | "close" | "minimize";
   origin_dx: number;
   origin_dy: number;
 }
 
 export const ANIM_DURATIONS = {
-  open: 380,
-  close: 280,
-  minimize: 380,
-  restore: 380,
-  maximize: 340,
+  open: 300,
+  close: 230,
+  minimize: 280,
+  restore: 300,
   focus: 180,
 } as const;
 
@@ -33,7 +34,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
   const [reducedMotion, setReducedMotion] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
-  const [originOffset, setOriginOffset] = useState({ dx: -90, dy: 70 });
+  const [originOffset, setOriginOffset] = useState({ dx: -12, dy: 12 });
 
   const timerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -77,31 +78,50 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
     return () => unlistenFocus?.();
   }, []);
 
-  const triggerOpen = useCallback(
+  const prepareOpen = useCallback(
     (dx: number, dy: number, isRestore: boolean) => {
       clearPending();
       setOriginOffset({ dx, dy });
 
       if (reducedMotion) {
         setPhase("open");
+        invoke("window_ready", { id: widgetId }).catch(() => {});
+        invoke("mark_window_open", { id: widgetId }).catch(() => {});
         return;
       }
 
       setPhase(isRestore ? "restoring" : "opening");
+      // Wait for initial opacity:0 / scale(0.90) frame to paint before showing native window
       rafRef.current = window.requestAnimationFrame(() => {
-        rafRef.current = window.requestAnimationFrame(() => {
-          setPhase("open");
-        });
+        invoke("window_ready", { id: widgetId }).catch(() => {});
       });
     },
-    [clearPending, reducedMotion]
+    [clearPending, reducedMotion, widgetId]
   );
+
+  const startOpen = useCallback(() => {
+    clearPending();
+    if (reducedMotion) {
+      setPhase("open");
+      invoke("mark_window_open", { id: widgetId }).catch(() => {});
+      return;
+    }
+
+    rafRef.current = window.requestAnimationFrame(() => {
+      setPhase("open");
+      timerRef.current = window.setTimeout(() => {
+        invoke("mark_window_open", { id: widgetId }).catch(() => {});
+      }, ANIM_DURATIONS.open);
+    });
+  }, [clearPending, reducedMotion, widgetId]);
 
   const triggerClose = useCallback(
     (dx: number, dy: number, isMinimize: boolean) => {
       if (
         phaseRef.current === "closing" ||
-        phaseRef.current === "minimizing"
+        phaseRef.current === "closed" ||
+        phaseRef.current === "minimizing" ||
+        phaseRef.current === "minimized"
       ) {
         return;
       }
@@ -109,7 +129,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       setOriginOffset({ dx, dy });
 
       if (reducedMotion) {
-        setPhase(isMinimize ? "minimized" : "open");
+        setPhase(isMinimize ? "minimized" : "closed");
         invoke("finish_hide_widget", {
           id: widgetId,
           minimized: isMinimize,
@@ -120,7 +140,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       setPhase(isMinimize ? "minimizing" : "closing");
       const dur = isMinimize ? ANIM_DURATIONS.minimize : ANIM_DURATIONS.close;
       timerRef.current = window.setTimeout(() => {
-        setPhase(isMinimize ? "minimized" : "open");
+        setPhase(isMinimize ? "minimized" : "closed");
         invoke("finish_hide_widget", {
           id: widgetId,
           minimized: isMinimize,
@@ -134,10 +154,12 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
     let unlistenAnim: (() => void) | undefined;
     listen<WindowAnimPayload>("window-anim", (event) => {
       const { action, origin_dx, origin_dy } = event.payload;
-      if (action === "open") {
-        triggerOpen(origin_dx, origin_dy, false);
-      } else if (action === "restore") {
-        triggerOpen(origin_dx, origin_dy, true);
+      if (action === "prepare-open") {
+        prepareOpen(origin_dx, origin_dy, false);
+      } else if (action === "prepare-restore") {
+        prepareOpen(origin_dx, origin_dy, true);
+      } else if (action === "start-open") {
+        startOpen();
       } else if (action === "close") {
         triggerClose(origin_dx, origin_dy, false);
       } else if (action === "minimize") {
@@ -151,19 +173,19 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       unlistenAnim?.();
       clearPending();
     };
-  }, [clearPending, triggerClose, triggerOpen]);
+  }, [clearPending, prepareOpen, startOpen, triggerClose]);
 
   const requestClose = useCallback(
     (origin: "hub" | "dock" = "hub") => {
-      const dx = origin === "dock" ? 140 : -90;
-      const dy = origin === "dock" ? 0 : 70;
+      const dx = origin === "dock" ? 14 : -12;
+      const dy = origin === "dock" ? 0 : 12;
       triggerClose(dx, dy, false);
     },
     [triggerClose]
   );
 
   const requestMinimize = useCallback(() => {
-    triggerClose(160, 40, true);
+    triggerClose(14, 8, true);
   }, [triggerClose]);
 
   const requestToggleMaximize = useCallback(() => {
@@ -185,44 +207,48 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [requestClose, requestMinimize]);
 
-  const isDestroyedOrClosing =
-    phase === "closing" || phase === "minimizing" || phase === "minimized";
+  const isClosing =
+    phase === "closing" ||
+    phase === "closed" ||
+    phase === "minimizing" ||
+    phase === "minimized";
 
   const animStyle: CSSProperties = (() => {
     if (reducedMotion) {
       return {
-        opacity: isDestroyedOrClosing ? 0 : 1,
+        opacity: isClosing ? 0 : 1,
         transform: "translate3d(0, 0, 0) scale(1)",
         transition: "none",
       };
     }
 
     switch (phase) {
+      case "mounting":
       case "opening":
         return {
           opacity: 0,
-          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.8)`,
+          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.9)`,
           transition: "none",
         };
       case "restoring":
         return {
           opacity: 0,
-          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) rotateY(-14deg) skewY(6deg) scale(0.35, 0.78)`,
+          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.84)`,
           transition: "none",
         };
       case "open":
         return {
           opacity: 1,
-          transform:
-            "perspective(900px) translate3d(0, 0, 0) rotateY(0deg) skewY(0deg) scale(1, 1)",
+          transform: "translate3d(0, 0, 0) scale(1)",
           transition: `transform ${ANIM_DURATIONS.open}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(
             ANIM_DURATIONS.open * 0.72
           )}ms cubic-bezier(0.22, 1, 0.36, 1)`,
         };
       case "closing":
+      case "closed":
         return {
           opacity: 0,
-          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.8)`,
+          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.88)`,
           transition: `transform ${ANIM_DURATIONS.close}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${Math.round(
             ANIM_DURATIONS.close * 0.85
           )}ms cubic-bezier(0.16, 1, 0.3, 1)`,
@@ -232,7 +258,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       case "minimized":
         return {
           opacity: 0,
-          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) rotateY(-14deg) skewY(6deg) scale(0.35, 0.78)`,
+          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.82)`,
           transition: `transform ${ANIM_DURATIONS.minimize}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(
             ANIM_DURATIONS.minimize * 0.82
           )}ms cubic-bezier(0.22, 1, 0.36, 1)`,
@@ -245,7 +271,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
     phase,
     focused,
     maximized,
-    isClosing: isDestroyedOrClosing,
+    isClosing,
     animStyle,
     requestClose,
     requestMinimize,

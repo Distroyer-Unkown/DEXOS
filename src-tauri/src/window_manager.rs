@@ -20,10 +20,25 @@ pub struct SavedBounds {
     pub h: f64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[allow(dead_code)]
+pub enum WindowLifecycle {
+    Created,
+    Mounting,
+    Ready,
+    Opening,
+    Open,
+    Closing,
+    Closed,
+    Minimizing,
+    Minimized,
+    Restoring,
+}
+
 #[derive(Default)]
 pub struct WindowManagerState {
+    pub lifecycle: Mutex<HashMap<String, WindowLifecycle>>,
     pub saved_bounds: Mutex<HashMap<String, SavedBounds>>,
-    pub minimized: Mutex<HashSet<String>>,
     pub maximized: Mutex<HashSet<String>>,
     pub busy: Mutex<HashSet<String>>,
 }
@@ -67,12 +82,26 @@ pub fn get_reduced_motion() -> bool {
     is_os_reduced_motion()
 }
 
-/// Computes the approximate vector from the widget center toward the originating launcher/dock.
-fn origin_vector(origin: Option<&str>) -> (f64, f64) {
+/// Safe offsets strictly inside the 18px transparent padding so WebView2 never clips content.
+fn safe_origin_vector(origin: Option<&str>) -> (f64, f64) {
     match origin {
-        Some("dock") => (140.0, 0.0),
-        Some("island") => (0.0, -140.0),
-        _ => (-90.0, 70.0),
+        Some("dock") => (14.0, 0.0),
+        Some("island") => (0.0, -14.0),
+        _ => (-12.0, 12.0),
+    }
+}
+
+fn get_lifecycle(app: &AppHandle, id: &str) -> WindowLifecycle {
+    app.try_state::<WindowManagerState>()
+        .and_then(|s| s.lifecycle.lock().ok().and_then(|m| m.get(id).copied()))
+        .unwrap_or(WindowLifecycle::Closed)
+}
+
+fn set_lifecycle(app: &AppHandle, id: &str, state_val: WindowLifecycle) {
+    if let Some(state) = app.try_state::<WindowManagerState>() {
+        if let Ok(mut map) = state.lifecycle.lock() {
+            map.insert(id.to_string(), state_val);
+        }
     }
 }
 
@@ -85,24 +114,87 @@ pub fn animate_open_widget(app: AppHandle, id: String, origin: Option<String>) -
         return false;
     };
 
-    if let Some(state) = app.try_state::<WindowManagerState>() {
-        if let Ok(mut min_set) = state.minimized.lock() {
-            min_set.remove(&id);
-        }
+    let current = get_lifecycle(&app, &id);
+    if matches!(current, WindowLifecycle::Opening | WindowLifecycle::Open) {
+        let _ = window.set_focus();
+        return true;
     }
 
-    let (dx, dy) = origin_vector(origin.as_deref());
+    set_lifecycle(&app, &id, WindowLifecycle::Mounting);
+    let (dx, dy) = safe_origin_vector(origin.as_deref());
+
+    // Ask frontend to render its initial opacity:0 / scale(0.90) frame BEFORE showing
+    let _ = window.emit(
+        "window-anim",
+        WindowAnimPayload {
+            action: "prepare-open".to_string(),
+            origin_dx: dx,
+            origin_dy: dy,
+        },
+    );
+
+    // Fallback: if frontend is already mounted/ready or ack takes > 90ms, show cleanly
+    let app_clone = app.clone();
+    let id_clone = id.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(90));
+        if get_lifecycle(&app_clone, &id_clone) == WindowLifecycle::Mounting {
+            window_ready(app_clone, id_clone);
+        }
+    });
+
+    true
+}
+
+#[tauri::command]
+pub fn window_ready(app: AppHandle, id: String) {
+    let Some(label) = widget_label(&id) else {
+        return;
+    };
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+
+    let current = get_lifecycle(&app, &id);
+    if !matches!(
+        current,
+        WindowLifecycle::Mounting | WindowLifecycle::Ready | WindowLifecycle::Restoring
+    ) {
+        return;
+    }
+
+    let is_restore = current == WindowLifecycle::Restoring;
+    set_lifecycle(
+        &app,
+        &id,
+        if is_restore {
+            WindowLifecycle::Restoring
+        } else {
+            WindowLifecycle::Opening
+        },
+    );
+
     let _ = window.show();
     let _ = window.set_focus();
     let _ = window.emit(
         "window-anim",
         WindowAnimPayload {
-            action: "open".to_string(),
-            origin_dx: dx,
-            origin_dy: dy,
+            action: "start-open".to_string(),
+            origin_dx: 0.0,
+            origin_dy: 0.0,
         },
     );
-    true
+}
+
+#[tauri::command]
+pub fn mark_window_open(app: AppHandle, id: String) {
+    let current = get_lifecycle(&app, &id);
+    if matches!(
+        current,
+        WindowLifecycle::Opening | WindowLifecycle::Restoring | WindowLifecycle::Ready
+    ) {
+        set_lifecycle(&app, &id, WindowLifecycle::Open);
+    }
 }
 
 #[tauri::command]
@@ -114,11 +206,17 @@ pub fn animate_close_widget(app: AppHandle, id: String, origin: Option<String>) 
         return false;
     };
 
+    let current = get_lifecycle(&app, &id);
+    if matches!(current, WindowLifecycle::Closing | WindowLifecycle::Closed) {
+        return false;
+    }
     if !window.is_visible().unwrap_or(false) {
+        set_lifecycle(&app, &id, WindowLifecycle::Closed);
         return false;
     }
 
-    let (dx, dy) = origin_vector(origin.as_deref());
+    set_lifecycle(&app, &id, WindowLifecycle::Closing);
+    let (dx, dy) = safe_origin_vector(origin.as_deref());
     let _ = window.emit(
         "window-anim",
         WindowAnimPayload {
@@ -138,15 +236,15 @@ pub fn finish_hide_widget(app: AppHandle, id: String, minimized: Option<bool>) {
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.hide();
     }
-    if let Some(state) = app.try_state::<WindowManagerState>() {
-        if let Ok(mut min_set) = state.minimized.lock() {
-            if minimized.unwrap_or(false) {
-                min_set.insert(id);
-            } else {
-                min_set.remove(&id);
-            }
-        }
-    }
+    set_lifecycle(
+        &app,
+        &id,
+        if minimized.unwrap_or(false) {
+            WindowLifecycle::Minimized
+        } else {
+            WindowLifecycle::Closed
+        },
+    );
 }
 
 #[tauri::command]
@@ -157,15 +255,23 @@ pub fn animate_minimize_widget(app: AppHandle, id: String) -> bool {
     let Some(window) = app.get_webview_window(label) else {
         return false;
     };
+    let current = get_lifecycle(&app, &id);
+    if matches!(
+        current,
+        WindowLifecycle::Minimizing | WindowLifecycle::Minimized | WindowLifecycle::Closing
+    ) {
+        return false;
+    }
     if !window.is_visible().unwrap_or(false) {
         return false;
     }
+    set_lifecycle(&app, &id, WindowLifecycle::Minimizing);
     let _ = window.emit(
         "window-anim",
         WindowAnimPayload {
             action: "minimize".to_string(),
-            origin_dx: 160.0,
-            origin_dy: 40.0,
+            origin_dx: 14.0,
+            origin_dy: 8.0,
         },
     );
     true
@@ -179,29 +285,31 @@ pub fn animate_restore_widget(app: AppHandle, id: String) -> bool {
     let Some(window) = app.get_webview_window(label) else {
         return false;
     };
-    if let Some(state) = app.try_state::<WindowManagerState>() {
-        if let Ok(mut min_set) = state.minimized.lock() {
-            min_set.remove(&id);
-        }
-    }
-    let _ = window.show();
-    let _ = window.set_focus();
+    set_lifecycle(&app, &id, WindowLifecycle::Restoring);
     let _ = window.emit(
         "window-anim",
         WindowAnimPayload {
-            action: "restore".to_string(),
-            origin_dx: 160.0,
-            origin_dy: 40.0,
+            action: "prepare-restore".to_string(),
+            origin_dx: 14.0,
+            origin_dy: 8.0,
         },
     );
+
+    let app_clone = app.clone();
+    let id_clone = id.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(90));
+        if get_lifecycle(&app_clone, &id_clone) == WindowLifecycle::Restoring {
+            window_ready(app_clone, id_clone);
+        }
+    });
+
     true
 }
 
 #[tauri::command]
 pub fn is_widget_minimized(app: AppHandle, id: String) -> bool {
-    app.try_state::<WindowManagerState>()
-        .and_then(|s| s.minimized.lock().ok().map(|set| set.contains(&id)))
-        .unwrap_or(false)
+    get_lifecycle(&app, &id) == WindowLifecycle::Minimized
 }
 
 #[tauri::command]
@@ -319,11 +427,10 @@ pub async fn toggle_maximize_widget(app: AppHandle, id: String) -> Result<bool, 
         let _ = window.set_position(LogicalPosition::new(target.x, target.y));
         let _ = window.set_size(LogicalSize::new(target.w, target.h));
     } else {
-        let duration = Duration::from_millis(340);
+        let duration = Duration::from_millis(280);
         let started = Instant::now();
         loop {
             let p = (started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
-            // cubic-bezier(0.22, 1, 0.36, 1) approximation
             let inv = 1.0 - p;
             let ease = 1.0 - inv * inv * inv;
 
@@ -338,7 +445,7 @@ pub async fn toggle_maximize_widget(app: AppHandle, id: String) -> Result<bool, 
             if p >= 1.0 {
                 break;
             }
-            std::thread::sleep(Duration::from_micros(7140));
+            std::thread::sleep(Duration::from_millis(16));
         }
     }
 

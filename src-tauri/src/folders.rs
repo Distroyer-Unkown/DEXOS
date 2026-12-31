@@ -14,9 +14,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetCursorPos, GetWindowLongW, GetWindowRect, IsIconic,
-    IsWindowVisible, IsZoomed, SetWindowPos, GWL_EXSTYLE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-    SWP_NOZORDER, WS_EX_TOOLWINDOW,
+    EnumWindows, GetClassNameW, GetCursorPos, GetWindow, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, GWL_EXSTYLE,
+    GW_OWNER, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER, WS_EX_TOOLWINDOW,
 };
 #[cfg(windows)]
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -24,7 +24,8 @@ use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 const FOLDER_ICO_BYTES: &[u8] = include_bytes!("../icons/dexos-folder.ico");
 const SHELL_ICONS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
 
-static FOLDER_ANIM_ENABLED: AtomicBool = AtomicBool::new(true);
+// Disabled by default so external Win32 apps/dialogs never suffer swapchain resize glitches.
+static FOLDER_ANIM_ENABLED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize)]
 pub struct FolderFxStatus {
@@ -180,8 +181,18 @@ pub fn set_folder_anim_enabled(app: AppHandle, enabled: bool) -> FolderFxStatus 
 }
 
 #[cfg(windows)]
-unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+unsafe extern "system" fn collect_explorer_windows_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return BOOL(1);
+    }
+    // Never touch owned/modal/file-dialog windows
+    if GetWindow(hwnd, GW_OWNER).map(|h| !h.is_invalid()).unwrap_or(false) {
+        return BOOL(1);
+    }
+    // Never touch DEXOS's own process windows
+    let mut pid: u32 = 0;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == std::process::id() {
         return BOOL(1);
     }
     let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
@@ -194,23 +205,14 @@ unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> 
         return BOOL(1);
     }
     let class_name = String::from_utf16_lossy(&cls[..len as usize]);
-    if matches!(
-        class_name.as_str(),
-        "Progman"
-            | "WorkerW"
-            | "Shell_TrayWnd"
-            | "Shell_SecondaryTrayWnd"
-            | "Windows.UI.Core.CoreWindow"
-            | "ForegroundStaging"
-            | "ApplicationFrameWindow"
-    ) {
+    if class_name != "CabinetWClass" {
         return BOOL(1);
     }
     let mut rect = RECT::default();
     if GetWindowRect(hwnd, &mut rect).is_err() {
         return BOOL(1);
     }
-    if (rect.right - rect.left) < 260 || (rect.bottom - rect.top) < 180 {
+    if (rect.right - rect.left) < 280 || (rect.bottom - rect.top) < 200 {
         return BOOL(1);
     }
     let list = &mut *(lparam.0 as *mut Vec<isize>);
@@ -219,11 +221,11 @@ unsafe extern "system" fn collect_app_windows_cb(hwnd: HWND, lparam: LPARAM) -> 
 }
 
 #[cfg(windows)]
-fn list_app_hwnds() -> Vec<isize> {
+fn list_explorer_hwnds() -> Vec<isize> {
     let mut list = Vec::new();
     unsafe {
         let _ = EnumWindows(
-            Some(collect_app_windows_cb),
+            Some(collect_explorer_windows_cb),
             LPARAM(&mut list as *mut _ as isize),
         );
     }
@@ -231,7 +233,7 @@ fn list_app_hwnds() -> Vec<isize> {
 }
 
 #[cfg(windows)]
-fn animate_window_macos_spring(hwnd: HWND) {
+fn animate_explorer_gentle(hwnd: HWND) {
     unsafe {
         if IsZoomed(hwnd).as_bool() {
             return;
@@ -240,29 +242,29 @@ fn animate_window_macos_spring(hwnd: HWND) {
         if GetWindowRect(hwnd, &mut target).is_err() {
             return;
         }
-        let target_w = (target.right - target.left).max(260);
-        let target_h = (target.bottom - target.top).max(180);
+        let target_w = (target.right - target.left).max(280);
+        let target_h = (target.bottom - target.top).max(200);
 
         let mut pt = POINT::default();
         if GetCursorPos(&mut pt).is_err() {
             return;
         }
 
-        let start_w = (target_w as f64 * 0.35).max(120.0);
-        let start_h = (target_h as f64 * 0.35).max(90.0);
+        // Gentle 88% -> 100% scale at 60fps so Explorer never suffers swapchain tearing
+        let start_w = target_w as f64 * 0.88;
+        let start_h = target_h as f64 * 0.88;
         let target_cx = target.left as f64 + target_w as f64 / 2.0;
         let target_cy = target.top as f64 + target_h as f64 / 2.0;
-        let start_cx = pt.x as f64;
-        let start_cy = pt.y as f64;
+        let start_cx = pt.x as f64 * 0.2 + target_cx * 0.8;
+        let start_cy = pt.y as f64 * 0.2 + target_cy * 0.8;
 
-        let duration = Duration::from_millis(260);
+        let duration = Duration::from_millis(200);
         let started = Instant::now();
 
         loop {
-            let elapsed = started.elapsed();
-            let p = (elapsed.as_secs_f64() / duration.as_secs_f64()).min(1.0);
+            let p = (started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
             let inv = 1.0 - p;
-            let ease = 1.0 - inv * inv * inv * (1.0 - 0.16 * p);
+            let ease = 1.0 - inv * inv * inv;
 
             let cur_w = (start_w + (target_w as f64 - start_w) * ease).round() as i32;
             let cur_h = (start_h + (target_h as f64 - start_h) * ease).round() as i32;
@@ -284,7 +286,7 @@ fn animate_window_macos_spring(hwnd: HWND) {
             if p >= 1.0 {
                 break;
             }
-            std::thread::sleep(Duration::from_micros(7140));
+            std::thread::sleep(Duration::from_millis(16));
         }
 
         let _ = SetWindowPos(
@@ -302,11 +304,11 @@ fn animate_window_macos_spring(hwnd: HWND) {
 pub fn start_explorer_animator() {
     #[cfg(windows)]
     std::thread::spawn(|| {
-        let mut seen: HashSet<isize> = list_app_hwnds().into_iter().collect();
+        let mut seen: HashSet<isize> = list_explorer_hwnds().into_iter().collect();
 
         loop {
-            std::thread::sleep(Duration::from_millis(10));
-            let current = list_app_hwnds();
+            std::thread::sleep(Duration::from_millis(32));
+            let current = list_explorer_hwnds();
             let current_set: HashSet<isize> = current.iter().copied().collect();
 
             if FOLDER_ANIM_ENABLED.load(Ordering::Relaxed)
@@ -316,7 +318,7 @@ pub fn start_explorer_animator() {
                     if !seen.contains(&raw_hwnd) {
                         std::thread::spawn(move || {
                             let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
-                            animate_window_macos_spring(hwnd);
+                            animate_explorer_gentle(hwnd);
                         });
                     }
                 }
