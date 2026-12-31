@@ -47,38 +47,6 @@
         "resizable": false,
         "shadow": false,
         "focus": false
-      },
-      {
-        "label": "widget-focus",
-        "title": "DEXOS Focus Widget",
-        "url": "/?view=focus",
-        "width": 320,
-        "height": 330,
-        "minWidth": 280,
-        "minHeight": 300,
-        "visible": false,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": false,
-        "skipTaskbar": true,
-        "resizable": true,
-        "shadow": false
-      },
-      {
-        "label": "widget-notion",
-        "title": "DEXOS Notion Widget",
-        "url": "/?view=notion",
-        "width": 344,
-        "height": 360,
-        "minWidth": 280,
-        "minHeight": 260,
-        "visible": false,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": false,
-        "skipTaskbar": true,
-        "resizable": true,
-        "shadow": false
       }
     ],
     "security": {

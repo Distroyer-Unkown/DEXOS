@@ -175,6 +175,11 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
     };
   }, [clearPending, prepareOpen, startOpen, triggerClose]);
 
+  useEffect(() => {
+    prepareOpen(-12, 12, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const requestClose = useCallback(
     (origin: "hub" | "dock" = "hub") => {
       const dx = origin === "dock" ? 14 : -12;

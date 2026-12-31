@@ -2,7 +2,10 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 #[cfg(windows)]
 use windows::Win32::Foundation::RECT;
@@ -105,12 +108,38 @@ fn set_lifecycle(app: &AppHandle, id: &str, state_val: WindowLifecycle) {
     }
 }
 
+fn ensure_widget_window(app: &AppHandle, id: &str) -> Option<(WebviewWindow, bool)> {
+    let label = widget_label(id)?;
+    if let Some(existing) = app.get_webview_window(label) {
+        return Some((existing, false));
+    }
+
+    let (title, url, w, h, min_w, min_h) = match id {
+        "focus" => ("DEXOS Focus Widget", "/?view=focus", 320.0, 330.0, 280.0, 300.0),
+        "notion" => ("DEXOS Notion Widget", "/?view=notion", 344.0, 360.0, 280.0, 260.0),
+        _ => return None,
+    };
+
+    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(w, h)
+        .min_inner_size(min_w, min_h)
+        .visible(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(false)
+        .skip_taskbar(true)
+        .resizable(true)
+        .shadow(false)
+        .build()
+        .ok()?;
+
+    Some((win, true))
+}
+
 #[tauri::command]
 pub fn animate_open_widget(app: AppHandle, id: String, origin: Option<String>) -> bool {
-    let Some(label) = widget_label(&id) else {
-        return false;
-    };
-    let Some(window) = app.get_webview_window(label) else {
+    let Some((window, newly_created)) = ensure_widget_window(&app, &id) else {
         return false;
     };
 
@@ -123,21 +152,22 @@ pub fn animate_open_widget(app: AppHandle, id: String, origin: Option<String>) -
     set_lifecycle(&app, &id, WindowLifecycle::Mounting);
     let (dx, dy) = safe_origin_vector(origin.as_deref());
 
-    // Ask frontend to render its initial opacity:0 / scale(0.90) frame BEFORE showing
-    let _ = window.emit(
-        "window-anim",
-        WindowAnimPayload {
-            action: "prepare-open".to_string(),
-            origin_dx: dx,
-            origin_dy: dy,
-        },
-    );
+    if !newly_created {
+        let _ = window.emit(
+            "window-anim",
+            WindowAnimPayload {
+                action: "prepare-open".to_string(),
+                origin_dx: dx,
+                origin_dy: dy,
+            },
+        );
+    }
 
-    // Fallback: if frontend is already mounted/ready or ack takes > 90ms, show cleanly
+    // Fallback: wait longer for cold WebView mount if newly_created
     let app_clone = app.clone();
     let id_clone = id.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(90));
+        std::thread::sleep(Duration::from_millis(if newly_created { 260 } else { 90 }));
         if get_lifecycle(&app_clone, &id_clone) == WindowLifecycle::Mounting {
             window_ready(app_clone, id_clone);
         }
@@ -233,13 +263,19 @@ pub fn finish_hide_widget(app: AppHandle, id: String, minimized: Option<bool>) {
     let Some(label) = widget_label(&id) else {
         return;
     };
+    let is_min = minimized.unwrap_or(false);
     if let Some(window) = app.get_webview_window(label) {
-        let _ = window.hide();
+        if is_min {
+            let _ = window.hide();
+        } else {
+            // Destroy closed widget WebView2 process to free RAM completely
+            let _ = window.close();
+        }
     }
     set_lifecycle(
         &app,
         &id,
-        if minimized.unwrap_or(false) {
+        if is_min {
             WindowLifecycle::Minimized
         } else {
             WindowLifecycle::Closed
