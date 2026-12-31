@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  FolderOpen,
   HardDrive,
   LayoutGrid,
   PanelRight,
@@ -99,6 +100,12 @@ interface AppUpdateItem {
   available_version: string;
 }
 
+interface FolderFxStatus {
+  translucent_icon_applied: boolean;
+  has_icon_backup: boolean;
+  stretch_anim_enabled: boolean;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -142,6 +149,11 @@ export default function App() {
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState("");
+  const [folderFx, setFolderFx] = useState<FolderFxStatus>({
+    translucent_icon_applied: false,
+    has_icon_backup: false,
+    stretch_anim_enabled: true,
+  });
 
   useEffect(() => {
     invoke<SystemInfo>("get_system_info")
@@ -172,6 +184,9 @@ export default function App() {
     invoke<TweakStatus[]>("list_tweaks").then(setTweaks).catch(() => {});
     invoke<AuditEntry[]>("get_tweak_audit_log")
       .then(setAuditLog)
+      .catch(() => {});
+    invoke<FolderFxStatus>("get_folder_fx_status")
+      .then(setFolderFx)
       .catch(() => {});
   }, []);
 
@@ -350,6 +365,21 @@ export default function App() {
       .finally(() => setUpdatingAppId(null));
   };
 
+  const toggleFolderIcon = () => {
+    const cmd = folderFx.translucent_icon_applied
+      ? "rollback_translucent_folder_icon"
+      : "apply_translucent_folder_icon";
+    invoke<FolderFxStatus>(cmd).then(setFolderFx).catch(() => {});
+  };
+
+  const toggleFolderAnim = () => {
+    invoke<FolderFxStatus>("set_folder_anim_enabled", {
+      enabled: !folderFx.stretch_anim_enabled,
+    })
+      .then(setFolderFx)
+      .catch(() => {});
+  };
+
   const widgetsList = [
     {
       id: "focus" as const,
@@ -514,6 +544,66 @@ export default function App() {
               onClick={toggleDesktopIcons}
             >
               {iconsVisible ? "Hide Desktop Icons" : "Show Desktop Icons"}
+            </button>
+          </div>
+
+          <div
+            className={`module-card ${
+              folderFx.translucent_icon_applied ? "is-active" : ""
+            }`}
+          >
+            <div className="module-header">
+              <div className="module-icon">
+                <FolderOpen size={18} />
+              </div>
+              <span
+                className={`module-badge ${
+                  folderFx.translucent_icon_applied ? "badge-active" : ""
+                }`}
+              >
+                {folderFx.translucent_icon_applied ? "Active" : "Default"}
+              </span>
+            </div>
+            <h3>Translucent Folder Icon</h3>
+            <p>Clear frosted-glass folder icon with 1-click default restore</p>
+            <button
+              type="button"
+              className="module-toggle-btn"
+              onClick={toggleFolderIcon}
+            >
+              {folderFx.translucent_icon_applied
+                ? "Restore Default Icon"
+                : "Apply Translucent Icon"}
+            </button>
+          </div>
+
+          <div
+            className={`module-card ${
+              folderFx.stretch_anim_enabled ? "is-active" : ""
+            }`}
+          >
+            <div className="module-header">
+              <div className="module-icon">
+                <FolderOpen size={18} />
+              </div>
+              <span
+                className={`module-badge ${
+                  folderFx.stretch_anim_enabled ? "badge-active" : ""
+                }`}
+              >
+                {folderFx.stretch_anim_enabled ? "Active" : "Off"}
+              </span>
+            </div>
+            <h3>Folder Stretch Open</h3>
+            <p>Stretches new File Explorer windows out from the folder icon</p>
+            <button
+              type="button"
+              className="module-toggle-btn"
+              onClick={toggleFolderAnim}
+            >
+              {folderFx.stretch_anim_enabled
+                ? "Disable Animation"
+                : "Enable Animation"}
             </button>
           </div>
 

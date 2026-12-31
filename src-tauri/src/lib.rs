@@ -1,5 +1,6 @@
 mod cleaner;
 mod dock;
+mod folders;
 mod island;
 mod notion;
 mod tweaks;
@@ -74,12 +75,17 @@ pub fn run() {
             updater::check_dexos_update,
             updater::check_app_updates,
             updater::upgrade_app,
+            folders::get_folder_fx_status,
+            folders::apply_translucent_folder_icon,
+            folders::rollback_translucent_folder_icon,
+            folders::set_folder_anim_enabled,
         ])
         .setup(|app| {
             island::position_island(app.handle());
             island::start_cursor_watcher(app.handle().clone());
             dock::position_dock(app.handle());
             dock::start_dock_cursor_watcher(app.handle().clone());
+            folders::start_explorer_animator();
 
             let show_item = MenuItem::with_id(app, "show", "Show DEXOS", true, None::<&str>)?;
             let toggle_island_item = MenuItem::with_id(
