@@ -19,6 +19,7 @@ export default function Taskbar() {
   const [openWindows, setOpenWindows] = useState<OpenWindowCard[]>([]);
   const [focusOn, setFocusOn] = useState(false);
   const [notionOn, setNotionOn] = useState(false);
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
 
   useEffect(() => {
     document.body.classList.add("taskbar-mode");
@@ -52,6 +53,13 @@ export default function Taskbar() {
     let unlistenExpand: (() => void) | undefined;
     let unlistenCfg: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
+    let unlistenStart: (() => void) | undefined;
+
+    listen<boolean>("start-menu-state", (event) => {
+      setStartMenuOpen(event.payload);
+    }).then((fn) => {
+      unlistenStart = fn;
+    });
 
     listen<boolean>("taskbar-expand", (event) => {
       setExpanded(event.payload);
@@ -81,6 +89,7 @@ export default function Taskbar() {
       unlistenExpand?.();
       unlistenCfg?.();
       unlistenSettings?.();
+      unlistenStart?.();
     };
   }, [refreshLiveState]);
 
@@ -177,6 +186,8 @@ export default function Taskbar() {
         expanded={expanded || !settings.autoHide}
         apps={apps}
         utils={utils}
+        startMenuOpen={startMenuOpen}
+        onStartClick={() => invoke("toggle_start_menu").catch(() => {})}
       />
     </div>
   );

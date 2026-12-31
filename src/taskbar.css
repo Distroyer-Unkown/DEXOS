@@ -145,6 +145,10 @@ body.taskbar-mode {
   transform: translateY(var(--dock-hover-lift, -4px)) scale(var(--dock-hover-scale, 1.1));
 }
 
+.dock-start-btn:active {
+  transform: translateY(0) scale(0.94);
+}
+
 .dock-icon-slot {
   width: var(--dock-icon-size, 44px);
   height: var(--dock-icon-size, 44px);

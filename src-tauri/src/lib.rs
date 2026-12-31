@@ -1,9 +1,11 @@
 mod cleaner;
+mod connectivity;
 mod dock;
 mod folders;
 mod island;
 mod notion;
 mod security;
+mod startmenu;
 mod switcher;
 mod sysmon;
 mod taskbar;
@@ -119,6 +121,10 @@ pub fn run() {
             taskbar::get_dock_settings,
             taskbar::save_dock_settings,
             taskbar::reset_dock_settings,
+            connectivity::get_wifi_status,
+            connectivity::get_bluetooth_status,
+            startmenu::toggle_start_menu,
+            startmenu::close_start_menu,
         ])
         .setup(|app| {
             taskbar::load_dock_settings_on_startup(app.handle());

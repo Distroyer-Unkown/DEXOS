@@ -25,6 +25,7 @@ import {
 import SystemMonitor from "./SystemMonitor";
 import SecurityDashboard from "./SecurityDashboard";
 import DockCustomization from "./DockCustomization";
+import QuickControls from "./QuickControls";
 
 interface SystemInfo {
   os_name: string;
@@ -448,6 +449,7 @@ export default function App() {
         </div>
       </section>
 
+      <QuickControls />
       <SystemMonitor />
       <DockCustomization />
       <SecurityDashboard />
