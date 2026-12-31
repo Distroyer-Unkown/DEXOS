@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg(windows)]
 use windows::core::{BOOL, PWSTR};
@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
 };
 #[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, MOD_ALT, MOD_NOREPEAT,
+    RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -487,21 +487,51 @@ pub fn close_task_switcher(app: AppHandle) {
 pub fn start_switcher_hotkey_listener(app: AppHandle) {
     #[cfg(windows)]
     std::thread::spawn(move || unsafe {
-        // Alt + Q (0x51) global hotkey to toggle the Deck-of-Cards Task Switcher
-        let registered = RegisterHotKey(None, 1, MOD_ALT | MOD_NOREPEAT, 0x51).is_ok();
-        if !registered {
+        // ID 1: Alt+Q, ID 2: Ctrl+Space (primary fallback for OS-reserved Alt+Tab), ID 3: Ctrl+Shift+Space
+        let ok_alt_q = RegisterHotKey(None, 1, MOD_ALT | MOD_NOREPEAT, 0x51).is_ok();
+        let ok_ctrl_space = RegisterHotKey(None, 2, MOD_CONTROL | MOD_NOREPEAT, 0x20).is_ok();
+        let ok_ctrl_shift_space =
+            RegisterHotKey(None, 3, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x20).is_ok();
+
+        #[cfg(debug_assertions)]
+        eprintln!(
+            "[DEXOS Switcher] Hotkeys registered -> Alt+Q: {ok_alt_q}, Ctrl+Space: {ok_ctrl_space}, Ctrl+Shift+Space: {ok_ctrl_shift_space}"
+        );
+
+        if !ok_alt_q && !ok_ctrl_space && !ok_ctrl_shift_space {
             return;
         }
+
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.message == WM_HOTKEY && msg.wParam.0 == 1 {
-                if app.get_webview_window("switcher").is_some() {
-                    close_task_switcher(app.clone());
-                } else {
+            if msg.message == WM_HOTKEY {
+                let id = msg.wParam.0;
+                if let Some(win) = app.get_webview_window("switcher") {
+                    match id {
+                        1 => close_task_switcher(app.clone()),
+                        2 => {
+                            let _ = win.emit("switcher-step", 1i32);
+                        }
+                        3 => {
+                            let _ = win.emit("switcher-step", -1i32);
+                        }
+                        _ => {}
+                    }
+                } else if matches!(id, 1 | 2 | 3) {
                     open_task_switcher(app.clone());
                 }
             }
             std::thread::sleep(Duration::from_millis(5));
+        }
+
+        if ok_alt_q {
+            let _ = UnregisterHotKey(None, 1);
+        }
+        if ok_ctrl_space {
+            let _ = UnregisterHotKey(None, 2);
+        }
+        if ok_ctrl_shift_space {
+            let _ = UnregisterHotKey(None, 3);
         }
     });
 

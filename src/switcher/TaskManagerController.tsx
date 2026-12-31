@@ -1,5 +1,6 @@
 import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Layers, LayoutGrid, X } from "lucide-react";
 import CardStack from "./CardStack";
 import { OpenWindowCard, SwitcherMode } from "./types";
@@ -59,6 +60,16 @@ export default function TaskManagerController() {
   );
 
   useEffect(() => {
+    let unlistenStep: (() => void) | undefined;
+    listen<number>("switcher-step", (event) => {
+      stepSelection(event.payload);
+    }).then((fn) => {
+      unlistenStep = fn;
+    });
+    return () => unlistenStep?.();
+  }, [stepSelection]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -68,10 +79,18 @@ export default function TaskManagerController() {
         if (cards[selectedIndex]) {
           activateCard(cards[selectedIndex]);
         }
-      } else if (e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)) {
+      } else if (
+        e.key === "ArrowRight" ||
+        (e.key === "Tab" && !e.shiftKey) ||
+        (e.ctrlKey && e.code === "Space" && !e.shiftKey)
+      ) {
         e.preventDefault();
         stepSelection(1);
-      } else if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) {
+      } else if (
+        e.key === "ArrowLeft" ||
+        (e.key === "Tab" && e.shiftKey) ||
+        (e.ctrlKey && e.code === "Space" && e.shiftKey)
+      ) {
         e.preventDefault();
         stepSelection(-1);
       } else if (e.key.toLowerCase() === "e") {
@@ -182,7 +201,7 @@ export default function TaskManagerController() {
       />
 
       <div className="switcher-hints">
-        <span>← / → or Tab to shuffle</span>
+        <span>Ctrl+Space / ← / → to shuffle</span>
         <span>Enter or Click front card to focus</span>
         <span>E to {mode === "deck" ? "spread" : "stack"}</span>
         <span>Esc to dismiss</span>
