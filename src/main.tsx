@@ -1,14 +1,26 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import FocusWidget from "./FocusWidget";
 import Island from "./Island";
+import NotionWidget from "./NotionWidget";
 import "./styles.css";
 
-const params = new URLSearchParams(window.location.search);
-const isIsland = params.get("view") === "island";
+const view = new URLSearchParams(window.location.search).get("view");
+
+function renderView() {
+  switch (view) {
+    case "island":
+      return <Island />;
+    case "focus":
+      return <FocusWidget />;
+    case "notion":
+      return <NotionWidget />;
+    default:
+      return <App />;
+  }
+}
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    {isIsland ? <Island /> : <App />}
-  </React.StrictMode>
+  <React.StrictMode>{renderView()}</React.StrictMode>
 );

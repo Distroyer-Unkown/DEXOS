@@ -1,0 +1,360 @@
+body.widget-mode {
+  background: transparent !important;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.widget-root {
+  width: 100vw;
+  height: 100vh;
+  padding: 18px;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.widget-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.03) 48%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(18, 24, 38, 0.78) 0%,
+      rgba(11, 15, 25, 0.86) 100%
+    );
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 10px 22px -4px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  color: #f4f7fd;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.widget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: grab;
+}
+
+.widget-header:active {
+  cursor: grabbing;
+}
+
+.widget-title-group,
+.widget-header-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.widget-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #5b8cff;
+}
+
+.widget-dot.active {
+  background: #3ddc97;
+  box-shadow: 0 0 10px rgba(61, 220, 151, 0.75);
+}
+
+.widget-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(235, 241, 252, 0.88);
+}
+
+.session-pill {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(214, 224, 242, 0.78);
+}
+
+.widget-close-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(235, 241, 252, 0.78);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.widget-close-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.focus-goal-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 2px 0 6px;
+  color: #f4f7fd;
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-align: center;
+  outline: none;
+}
+
+.focus-goal-input:focus {
+  border-bottom-color: rgba(91, 140, 255, 0.6);
+}
+
+.focus-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+}
+
+.focus-ring {
+  transform: rotate(-90deg);
+}
+
+.focus-ring-track {
+  stroke: rgba(255, 255, 255, 0.1);
+}
+
+.focus-ring-progress {
+  stroke: #3ddc97;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.focus-time {
+  position: absolute;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.focus-presets {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.focus-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.focus-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.glass-chip-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(226, 234, 248, 0.82);
+  font-size: 0.7rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.glass-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.glass-chip-btn.selected {
+  background: rgba(61, 220, 151, 0.2);
+  border-color: rgba(61, 220, 151, 0.45);
+  color: #c8ffe6;
+}
+
+.glass-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  color: #f4f7fd;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.glass-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.05);
+}
+
+.glass-primary-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0e131f;
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.glass-primary-btn:hover {
+  background: #ffffff;
+  transform: scale(1.03);
+}
+
+.full-btn {
+  width: 100%;
+  height: 32px;
+}
+
+/* Notion Widget */
+.notion-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.notion-hint {
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: rgba(214, 224, 242, 0.72);
+}
+
+.notion-input,
+.notion-add-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f7fd;
+  font-size: 0.76rem;
+  outline: none;
+}
+
+.notion-input:focus,
+.notion-add-input:focus {
+  border-color: rgba(91, 140, 255, 0.6);
+}
+
+.notion-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+.notion-task {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f4f7fd;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.notion-task:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.notion-task.done .notion-task-title {
+  text-decoration: line-through;
+  color: rgba(214, 224, 242, 0.5);
+}
+
+.notion-check {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.notion-task.done .notion-check {
+  background: #3ddc97;
+  border-color: #3ddc97;
+  color: #0b1019;
+}
+
+.notion-task-title {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notion-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notion-error {
+  font-size: 0.72rem;
+  color: #ff8f8f;
+}
+
+.notion-empty {
+  font-size: 0.76rem;
+  color: rgba(214, 224, 242, 0.6);
+  text-align: center;
+  margin-top: 24px;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

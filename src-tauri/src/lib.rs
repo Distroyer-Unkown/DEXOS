@@ -1,4 +1,6 @@
 mod island;
+mod notion;
+mod widgets;
 
 use serde::Serialize;
 use std::sync::Mutex;
@@ -38,6 +40,15 @@ pub fn run() {
             island::set_island_visible,
             island::is_island_visible,
             island::open_main_window,
+            widgets::set_widget_visible,
+            widgets::is_widget_visible,
+            widgets::set_desktop_icons_visible,
+            widgets::are_desktop_icons_visible,
+            notion::save_notion_config,
+            notion::get_notion_config,
+            notion::fetch_notion_tasks,
+            notion::toggle_notion_task,
+            notion::add_notion_task,
         ])
         .setup(|app| {
             island::position_island(app.handle());
@@ -68,6 +79,7 @@ pub fn run() {
                         }
                     }
                     "quit" => {
+                        widgets::restore_desktop_icons_if_hidden();
                         app.exit(0);
                     }
                     _ => {}
