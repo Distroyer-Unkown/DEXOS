@@ -1,5 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
+use tauri::AppHandle;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -24,7 +25,8 @@ pub struct AppUpdateItem {
 }
 
 #[tauri::command]
-pub async fn check_dexos_update() -> Result<DexosUpdateInfo, String> {
+pub async fn check_dexos_update(app: AppHandle) -> Result<DexosUpdateInfo, String> {
+    crate::security::require_permission(&app, "updater_network")?;
     let client = reqwest::Client::new();
     let resp = client
         .get("https://api.github.com/repos/Distroyer-Unkown/DEXOS/commits/main")
@@ -67,7 +69,8 @@ pub async fn check_dexos_update() -> Result<DexosUpdateInfo, String> {
 }
 
 #[tauri::command]
-pub async fn check_app_updates() -> Result<Vec<AppUpdateItem>, String> {
+pub async fn check_app_updates(app: AppHandle) -> Result<Vec<AppUpdateItem>, String> {
+    crate::security::require_permission(&app, "updater_network")?;
     #[cfg(windows)]
     {
         let output = std::process::Command::new("winget")
@@ -149,18 +152,16 @@ pub async fn check_app_updates() -> Result<Vec<AppUpdateItem>, String> {
 }
 
 #[tauri::command]
-pub async fn upgrade_app(id: String) -> Result<String, String> {
+pub async fn upgrade_app(app: AppHandle, id: String) -> Result<String, String> {
+    crate::security::require_permission(&app, "updater_network")?;
+    let clean_id = crate::security::validate_winget_id(&id)?;
     #[cfg(windows)]
     {
-        let clean_id = id.trim();
-        if clean_id.is_empty() {
-            return Err("Package ID is required.".to_string());
-        }
         let output = std::process::Command::new("winget")
             .args([
                 "upgrade",
                 "--id",
-                clean_id,
+                &clean_id,
                 "-e",
                 "--accept-source-agreements",
                 "--accept-package-agreements",
@@ -172,22 +173,13 @@ pub async fn upgrade_app(id: String) -> Result<String, String> {
         if output.status.success() {
             Ok(format!("Updated {clean_id}."))
         } else {
-            let err = String::from_utf8_lossy(&output.stderr);
-            let out = String::from_utf8_lossy(&output.stdout);
-            Err(format!(
-                "Update failed for {clean_id}: {}",
-                if !err.trim().is_empty() {
-                    err.trim()
-                } else {
-                    out.trim()
-                }
-            ))
+            Err(format!("Update failed for {clean_id}."))
         }
     }
 
     #[cfg(not(windows))]
     {
-        let _ = id;
+        let _ = clean_id;
         Err("App upgrades are only supported on Windows.".to_string())
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for DEXOS windows",
+  "description": "Minimal scoped capabilities for DEXOS windows",
   "windows": ["main", "island", "dock", "switcher", "widget-focus", "widget-notion"],
   "permissions": [
     "core:default",
@@ -9,6 +9,7 @@
     "core:window:allow-start-resize-dragging",
     "core:window:allow-set-focus",
     "core:window:allow-show",
-    "core:window:allow-hide"
+    "core:window:allow-hide",
+    "core:window:allow-close"
   ]
 }

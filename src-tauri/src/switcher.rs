@@ -283,6 +283,7 @@ fn capture_window_thumbnail(hwnd: HWND) -> Option<String> {
 #[cfg(windows)]
 struct EnumCtx {
     fg_hwnd: isize,
+    capture_allowed: bool,
     cards: Vec<OpenWindowCard>,
 }
 
@@ -345,7 +346,11 @@ unsafe extern "system" fn enum_switcher_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
     let app_name = get_process_app_name(hwnd);
     let is_minimized = IsIconic(hwnd).as_bool();
-    let preview_data_url = capture_window_thumbnail(hwnd);
+    let preview_data_url = if ctx.capture_allowed {
+        capture_window_thumbnail(hwnd)
+    } else {
+        None
+    };
 
     ctx.cards.push(OpenWindowCard {
         hwnd: raw,
@@ -360,12 +365,14 @@ unsafe extern "system" fn enum_switcher_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
 }
 
 #[tauri::command]
-pub async fn list_open_windows() -> Vec<OpenWindowCard> {
+pub async fn list_open_windows(app: AppHandle) -> Vec<OpenWindowCard> {
+    let capture_allowed = crate::security::is_permission_granted(&app, "window_capture");
     #[cfg(windows)]
     {
         let fg = unsafe { GetForegroundWindow() }.0 as isize;
         let mut ctx = EnumCtx {
             fg_hwnd: fg,
+            capture_allowed,
             cards: Vec::new(),
         };
         unsafe {
@@ -375,6 +382,7 @@ pub async fn list_open_windows() -> Vec<OpenWindowCard> {
     }
     #[cfg(not(windows))]
     {
+        let _ = capture_allowed;
         Vec::new()
     }
 }

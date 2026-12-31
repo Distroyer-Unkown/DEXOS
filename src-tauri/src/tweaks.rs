@@ -211,6 +211,7 @@ pub fn get_tweak_audit_log(app: AppHandle) -> Vec<AuditEntry> {
 
 #[tauri::command]
 pub fn apply_tweak(app: AppHandle, id: String) -> Result<Vec<TweakStatus>, String> {
+    crate::security::require_permission(&app, "registry_tweaks")?;
     let def = TWEAKS
         .iter()
         .find(|t| t.id == id)
@@ -267,6 +268,7 @@ pub fn apply_tweak(app: AppHandle, id: String) -> Result<Vec<TweakStatus>, Strin
 
 #[tauri::command]
 pub fn rollback_tweak(app: AppHandle, id: String) -> Result<Vec<TweakStatus>, String> {
+    crate::security::require_permission(&app, "registry_tweaks")?;
     let def = TWEAKS
         .iter()
         .find(|t| t.id == id)

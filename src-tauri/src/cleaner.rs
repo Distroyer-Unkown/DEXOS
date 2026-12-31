@@ -114,7 +114,8 @@ fn write_manifest(app: &AppHandle, batches: &[QuarantineBatch]) -> Result<(), St
 }
 
 #[tauri::command]
-pub async fn scan_clean_targets() -> Vec<CleanCategory> {
+pub async fn scan_clean_targets(app: AppHandle) -> Result<Vec<CleanCategory>, String> {
+    crate::security::require_permission(&app, "system_cleaner")?;
     let defs = [
         (
             "user_temp",
@@ -133,7 +134,8 @@ pub async fn scan_clean_targets() -> Vec<CleanCategory> {
         ),
     ];
 
-    defs.into_iter()
+    Ok(defs
+        .into_iter()
         .map(|(id, name, desc)| {
             let mut files = Vec::new();
             for p in category_paths(id) {
@@ -150,7 +152,7 @@ pub async fn scan_clean_targets() -> Vec<CleanCategory> {
                 total_bytes,
             }
         })
-        .collect()
+        .collect())
 }
 
 fn move_file_safe(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
@@ -169,6 +171,7 @@ fn move_file_safe(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
 
 #[tauri::command]
 pub async fn clean_categories(app: AppHandle, ids: Vec<String>) -> Result<CleanReport, String> {
+    crate::security::require_permission(&app, "system_cleaner")?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -251,8 +254,10 @@ pub async fn restore_quarantine_batch(
     app: AppHandle,
     batch_id: String,
 ) -> Result<usize, String> {
+    crate::security::require_permission(&app, "system_cleaner")?;
+    let clean_id = crate::security::validate_batch_id(&batch_id)?;
     let mut batches = read_manifest(&app);
-    let Some(pos) = batches.iter().position(|b| b.batch_id == batch_id) else {
+    let Some(pos) = batches.iter().position(|b| b.batch_id == clean_id) else {
         return Err("Quarantine batch not found.".to_string());
     };
     let batch = batches.remove(pos);
@@ -266,18 +271,26 @@ pub async fn restore_quarantine_batch(
         }
     }
 
-    let batch_dir = quarantine_root(&app)?.join(&batch_id);
-    let _ = fs::remove_dir_all(batch_dir);
+    let root = quarantine_root(&app)?;
+    let batch_dir = root.join(&clean_id);
+    if batch_dir.exists() {
+        crate::security::ensure_contained_path(&root, &batch_dir)?;
+        let _ = fs::remove_dir_all(batch_dir);
+    }
     write_manifest(&app, &batches)?;
     Ok(restored)
 }
 
 #[tauri::command]
 pub async fn purge_quarantine_batch(app: AppHandle, batch_id: String) -> Result<(), String> {
+    crate::security::require_permission(&app, "system_cleaner")?;
+    let clean_id = crate::security::validate_batch_id(&batch_id)?;
     let mut batches = read_manifest(&app);
-    batches.retain(|b| b.batch_id != batch_id);
-    let batch_dir = quarantine_root(&app)?.join(&batch_id);
+    batches.retain(|b| b.batch_id != clean_id);
+    let root = quarantine_root(&app)?;
+    let batch_dir = root.join(&clean_id);
     if batch_dir.exists() {
+        crate::security::ensure_contained_path(&root, &batch_dir)?;
         fs::remove_dir_all(&batch_dir)
             .map_err(|e| format!("Failed to delete quarantine batch: {e}"))?;
     }

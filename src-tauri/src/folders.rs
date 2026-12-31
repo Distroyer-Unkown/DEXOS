@@ -94,6 +94,7 @@ pub fn get_folder_fx_status(app: AppHandle) -> FolderFxStatus {
 
 #[tauri::command]
 pub fn apply_translucent_folder_icon(app: AppHandle) -> Result<FolderFxStatus, String> {
+    crate::security::require_permission(&app, "registry_tweaks")?;
     let ico_path = app_file(&app, "dexos-folder.ico")?;
     fs::write(&ico_path, FOLDER_ICO_BYTES)
         .map_err(|e| format!("Failed to write folder icon: {e}"))?;
@@ -136,6 +137,7 @@ pub fn apply_translucent_folder_icon(app: AppHandle) -> Result<FolderFxStatus, S
 
 #[tauri::command]
 pub fn rollback_translucent_folder_icon(app: AppHandle) -> Result<FolderFxStatus, String> {
+    crate::security::require_permission(&app, "registry_tweaks")?;
     let backup_path = app_file(&app, "folder_icon_backup.json")?;
     let backup: FolderIconBackup = if backup_path.exists() {
         let raw = fs::read_to_string(&backup_path).unwrap_or_default();

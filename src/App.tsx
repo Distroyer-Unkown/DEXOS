@@ -23,6 +23,7 @@ import {
   Wrench,
 } from "lucide-react";
 import SystemMonitor from "./SystemMonitor";
+import SecurityDashboard from "./SecurityDashboard";
 
 interface SystemInfo {
   os_name: string;
@@ -437,6 +438,7 @@ export default function App() {
       </section>
 
       <SystemMonitor />
+      <SecurityDashboard />
 
       <section className="modules-section">
         <div className="section-heading">

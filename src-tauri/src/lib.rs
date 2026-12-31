@@ -3,6 +3,7 @@ mod dock;
 mod folders;
 mod island;
 mod notion;
+mod security;
 mod switcher;
 mod sysmon;
 mod tweaks;
@@ -105,6 +106,9 @@ pub fn run() {
             switcher::toggle_minimize_external_window,
             switcher::open_task_switcher,
             switcher::close_task_switcher,
+            security::get_security_overview,
+            security::set_permission,
+            security::clear_security_events,
         ])
         .setup(|app| {
             island::position_island(app.handle());

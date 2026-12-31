@@ -9,13 +9,15 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
-use windows::core::BOOL;
+use windows::core::{BOOL, PCWSTR};
 #[cfg(windows)]
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 #[cfg(windows)]
+use windows::Win32::UI::Shell::ShellExecuteW;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetCursorPos, GetWindowTextW, IsWindowVisible, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, HWND_TOP, SPI_GETWORKAREA, SWP_SHOWWINDOW, SW_RESTORE,
+    SystemParametersInfoW, HWND_TOP, SPI_GETWORKAREA, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOWNORMAL,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
 };
 
@@ -134,6 +136,7 @@ pub fn save_favorite_app(
     if clean_name.is_empty() || clean_target.is_empty() {
         return Err("App name and target are required.".to_string());
     }
+    let (_, validated_target) = crate::security::validate_launch_target(&clean_target)?;
     let id = format!(
         "fav-{}",
         std::time::SystemTime::now()
@@ -144,7 +147,7 @@ pub fn save_favorite_app(
     cfg.favorites.push(FavoriteApp {
         id,
         name: clean_name,
-        target: clean_target,
+        target: validated_target,
     });
     write_dock_config(&app, &cfg)?;
     let _ = app.emit("dock-config-updated", &cfg);
@@ -175,6 +178,8 @@ pub fn save_split_view(
     if clean_name.is_empty() || left_target.trim().is_empty() || right_target.trim().is_empty() {
         return Err("Name, left app, and right app are required.".to_string());
     }
+    let (_, valid_left) = crate::security::validate_launch_target(&left_target)?;
+    let (_, valid_right) = crate::security::validate_launch_target(&right_target)?;
     let id = format!(
         "split-{}",
         std::time::SystemTime::now()
@@ -185,9 +190,9 @@ pub fn save_split_view(
     cfg.split_views.push(SplitView {
         id,
         name: clean_name,
-        left_target: left_target.trim().to_string(),
+        left_target: valid_left,
         left_hint: left_hint.trim().to_string(),
-        right_target: right_target.trim().to_string(),
+        right_target: valid_right,
         right_hint: right_hint.trim().to_string(),
         left_ratio: left_ratio.clamp(25, 75),
     });
@@ -206,24 +211,44 @@ pub fn remove_split_view(app: AppHandle, id: String) -> Result<DockConfig, Strin
 }
 
 fn spawn_target(target: &str) -> Result<(), String> {
+    let (kind, clean) = crate::security::validate_launch_target(target)?;
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", target])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| format!("Failed to launch {target}: {e}"))?;
+        match kind {
+            crate::security::SafeLaunchKind::Executable => {
+                std::process::Command::new(&clean)
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn()
+                    .map_err(|e| format!("Failed to launch {clean}: {e}"))?;
+            }
+            crate::security::SafeLaunchKind::HttpsUrl
+            | crate::security::SafeLaunchKind::SettingsUri => {
+                let wide_op: Vec<u16> = "open\0".encode_utf16().collect();
+                let wide_target: Vec<u16> = clean.encode_utf16().chain(Some(0)).collect();
+                unsafe {
+                    ShellExecuteW(
+                        None,
+                        PCWSTR(wide_op.as_ptr()),
+                        PCWSTR(wide_target.as_ptr()),
+                        None,
+                        None,
+                        SW_SHOWNORMAL,
+                    );
+                }
+            }
+        }
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = target;
+        let _ = (kind, clean);
         Err("Launching apps is only supported on Windows.".to_string())
     }
 }
 
 #[tauri::command]
-pub fn launch_app(target: String) -> Result<(), String> {
+pub fn launch_app(app: AppHandle, target: String) -> Result<(), String> {
+    crate::security::require_permission(&app, "app_launcher")?;
     spawn_target(target.trim())
 }
 
@@ -278,6 +303,7 @@ fn snap_window(hwnd: HWND, x: i32, y: i32, w: i32, h: i32) {
 
 #[tauri::command]
 pub async fn apply_split_view(app: AppHandle, id: String) -> Result<(), String> {
+    crate::security::require_permission(&app, "app_launcher")?;
     let cfg = read_dock_config(&app);
     let view = cfg
         .split_views
