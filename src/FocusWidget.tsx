@@ -78,7 +78,7 @@ export default function FocusWidget() {
 
   const totalSeconds = durationMins * 60;
   const progress = totalSeconds > 0 ? secondsLeft / totalSeconds : 0;
-  const radius = 40;
+  const radius = 36;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progress);
 
@@ -118,19 +118,19 @@ export default function FocusWidget() {
         />
 
         <div className="focus-ring-wrap">
-          <svg className="focus-ring" width="96" height="96" viewBox="0 0 96 96">
+          <svg className="focus-ring" width="88" height="88" viewBox="0 0 88 88">
             <circle
               className="focus-ring-track"
-              cx="48"
-              cy="48"
+              cx="44"
+              cy="44"
               r={radius}
               strokeWidth="4"
               fill="none"
             />
             <circle
               className="focus-ring-progress"
-              cx="48"
-              cy="48"
+              cx="44"
+              cy="44"
               r={radius}
               strokeWidth="4"
               fill="none"
