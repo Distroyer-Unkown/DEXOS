@@ -552,6 +552,87 @@ html.reduced-anim * {
   margin-top: 12px;
 }
 
+/* Dock Customization */
+.dock-preview-wallpaper {
+  margin-top: 12px;
+  border-radius: 14px;
+  min-height: 126px;
+  background: radial-gradient(circle at 30% 20%, #243b61, #0b101d 70%);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.dock-controls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.dock-slider-row {
+  display: grid;
+  grid-template-columns: 126px 1fr 56px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.dock-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.dock-slider-row input[type="color"] {
+  width: 42px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dock-slider-row select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.dock-slider-row select option {
+  background: #141924;
+  color: var(--text);
+}
+
+.dock-slider-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.dock-toggles-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.dock-check-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
 .module-card h3 {
   font-size: 1rem;
   margin-bottom: 6px;

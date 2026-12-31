@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import AppIcon from "./AppIcons";
+import DockBar, { DockBarApp, DockBarUtil } from "./DockBar";
+import { DEFAULT_DOCK_SETTINGS, DockSettings } from "./dockSettings";
 import "./taskbar.css";
 
 interface FavoriteApp {
@@ -23,17 +24,9 @@ interface OpenWindowCard {
   icon_data_url?: string | null;
 }
 
-interface DockAppItem {
-  key: string;
-  label: string;
-  runningHwnd: number | null;
-  isActive: boolean;
-  target?: string;
-  iconDataUrl?: string | null;
-}
-
 export default function Taskbar() {
   const [expanded, setExpanded] = useState(false);
+  const [settings, setSettings] = useState<DockSettings>(DEFAULT_DOCK_SETTINGS);
   const [favorites, setFavorites] = useState<FavoriteApp[]>([]);
   const [openWindows, setOpenWindows] = useState<OpenWindowCard[]>([]);
   const [focusOn, setFocusOn] = useState(false);
@@ -57,12 +50,20 @@ export default function Taskbar() {
   }, []);
 
   useEffect(() => {
+    invoke<DockSettings>("get_dock_settings")
+      .then((s) => {
+        setSettings(s);
+        if (!s.autoHide) setExpanded(true);
+      })
+      .catch(() => {});
+
     invoke<DockConfig>("get_dock_config")
       .then((cfg) => setFavorites(cfg.favorites))
       .catch(() => {});
 
     let unlistenExpand: (() => void) | undefined;
     let unlistenCfg: (() => void) | undefined;
+    let unlistenSettings: (() => void) | undefined;
 
     listen<boolean>("taskbar-expand", (event) => {
       setExpanded(event.payload);
@@ -79,15 +80,25 @@ export default function Taskbar() {
       unlistenCfg = fn;
     });
 
+    listen<DockSettings>("dock-settings-updated", (event) => {
+      setSettings(event.payload);
+      if (!event.payload.autoHide) {
+        setExpanded(true);
+      }
+    }).then((fn) => {
+      unlistenSettings = fn;
+    });
+
     return () => {
       unlistenExpand?.();
       unlistenCfg?.();
+      unlistenSettings?.();
     };
   }, [refreshLiveState]);
 
-  const dockItems: DockAppItem[] = useMemo(() => {
+  const apps: DockBarApp[] = useMemo(() => {
     const matchedHwnds = new Set<number>();
-    const items: DockAppItem[] = favorites.map((fav) => {
+    const list: DockBarApp[] = favorites.map((fav) => {
       const needle = fav.name.toLowerCase();
       const targetStem =
         fav.target
@@ -111,130 +122,86 @@ export default function Taskbar() {
       return {
         key: fav.id,
         label: fav.name,
-        runningHwnd: match ? match.hwnd : null,
+        isRunning: Boolean(match),
         isActive: match ? match.is_active : false,
         target: fav.target,
         iconDataUrl: match?.icon_data_url ?? null,
+        onClick: () => {
+          if (match) {
+            invoke("activate_window", { hwnd: match.hwnd }).catch(() => {});
+          } else {
+            invoke("launch_app", { target: fav.target }).catch(() => {});
+          }
+        },
       };
     });
 
     for (const win of openWindows) {
       if (matchedHwnds.has(win.hwnd)) continue;
       if (win.title === "DEXOS") continue;
-      items.push({
+      list.push({
         key: `win-${win.hwnd}`,
         label: win.app_name,
-        runningHwnd: win.hwnd,
+        isRunning: true,
         isActive: win.is_active,
         iconDataUrl: win.icon_data_url ?? null,
+        onClick: () => {
+          invoke("activate_window", { hwnd: win.hwnd }).catch(() => {});
+        },
       });
     }
 
-    return items.slice(0, 8);
+    return list.slice(0, 9);
   }, [favorites, openWindows]);
 
-  const handleAppClick = (item: DockAppItem) => {
-    if (item.runningHwnd !== null) {
-      invoke("activate_window", { hwnd: item.runningHwnd }).catch(() => {});
-    } else if (item.target) {
-      invoke("launch_app", { target: item.target }).catch(() => {});
-    }
-  };
+  const utils: DockBarUtil[] = useMemo(
+    () => [
+      {
+        key: "util-deck",
+        label: "Task Deck",
+        onClick: () => invoke("open_task_switcher").catch(() => {}),
+      },
+      {
+        key: "util-focus",
+        label: "Focus Mode",
+        isActive: focusOn,
+        onClick: () =>
+          invoke<boolean>(
+            focusOn ? "animate_close_widget" : "animate_open_widget",
+            { id: "focus", origin: "dock" }
+          )
+            .then((res) => setFocusOn(focusOn ? false : res))
+            .catch(() => {}),
+      },
+      {
+        key: "util-notion",
+        label: "Notion",
+        isActive: notionOn,
+        onClick: () =>
+          invoke<boolean>(
+            notionOn ? "animate_close_widget" : "animate_open_widget",
+            { id: "notion", origin: "dock" }
+          )
+            .then((res) => setNotionOn(notionOn ? false : res))
+            .catch(() => {}),
+      },
+      {
+        key: "util-hub",
+        label: "DEXOS Hub",
+        onClick: () => invoke("open_main_window").catch(() => {}),
+      },
+    ],
+    [focusOn, notionOn]
+  );
 
   return (
-    <div className={`taskbar-root ${expanded ? "is-expanded" : "is-hidden"}`}>
-      <div className="glass-dock">
-        <div className="dock-apps-strip">
-          {dockItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`dock-app-btn ${item.isActive ? "is-active" : ""}`}
-              onClick={() => handleAppClick(item)}
-              aria-label={item.label}
-            >
-              <span className="dock-tooltip">{item.label}</span>
-              <span className="dock-icon-slot">
-                <AppIcon
-                  name={item.label}
-                  target={item.target}
-                  iconDataUrl={item.iconDataUrl}
-                  size={44}
-                />
-              </span>
-              {item.runningHwnd !== null && <span className="dock-active-dot" />}
-            </button>
-          ))}
-        </div>
-
-        <div className="dock-divider" />
-
-        <div className="dock-utils-strip">
-          <button
-            type="button"
-            className="dock-app-btn"
-            onClick={() => invoke("open_task_switcher").catch(() => {})}
-            aria-label="Task Deck"
-          >
-            <span className="dock-tooltip">Task Deck</span>
-            <span className="dock-icon-slot">
-              <AppIcon name="Task Deck" size={44} />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`dock-app-btn ${focusOn ? "is-active" : ""}`}
-            onClick={() =>
-              invoke<boolean>(
-                focusOn ? "animate_close_widget" : "animate_open_widget",
-                { id: "focus", origin: "dock" }
-              )
-                .then((res) => setFocusOn(focusOn ? false : res))
-                .catch(() => {})
-            }
-            aria-label="Focus Mode"
-          >
-            <span className="dock-tooltip">Focus Mode</span>
-            <span className="dock-icon-slot">
-              <AppIcon name="Focus Mode" size={44} />
-            </span>
-            {focusOn && <span className="dock-active-dot" />}
-          </button>
-
-          <button
-            type="button"
-            className={`dock-app-btn ${notionOn ? "is-active" : ""}`}
-            onClick={() =>
-              invoke<boolean>(
-                notionOn ? "animate_close_widget" : "animate_open_widget",
-                { id: "notion", origin: "dock" }
-              )
-                .then((res) => setNotionOn(notionOn ? false : res))
-                .catch(() => {})
-            }
-            aria-label="Notion"
-          >
-            <span className="dock-tooltip">Notion</span>
-            <span className="dock-icon-slot">
-              <AppIcon name="Notion" size={44} />
-            </span>
-            {notionOn && <span className="dock-active-dot" />}
-          </button>
-
-          <button
-            type="button"
-            className="dock-app-btn"
-            onClick={() => invoke("open_main_window").catch(() => {})}
-            aria-label="DEXOS Hub"
-          >
-            <span className="dock-tooltip">DEXOS Hub</span>
-            <span className="dock-icon-slot">
-              <AppIcon name="DEXOS Hub" size={44} />
-            </span>
-          </button>
-        </div>
-      </div>
+    <div className="taskbar-root">
+      <DockBar
+        settings={settings}
+        expanded={expanded || !settings.autoHide}
+        apps={apps}
+        utils={utils}
+      />
     </div>
   );
 }

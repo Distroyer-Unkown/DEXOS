@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import SystemMonitor from "./SystemMonitor";
 import SecurityDashboard from "./SecurityDashboard";
+import DockCustomization from "./DockCustomization";
 
 interface SystemInfo {
   os_name: string;
@@ -448,6 +449,7 @@ export default function App() {
       </section>
 
       <SystemMonitor />
+      <DockCustomization />
       <SecurityDashboard />
 
       <section className="modules-section">

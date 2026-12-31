@@ -112,8 +112,12 @@ pub fn run() {
             security::clear_security_events,
             taskbar::set_taskbar_visible,
             taskbar::is_taskbar_visible,
+            taskbar::get_dock_settings,
+            taskbar::save_dock_settings,
+            taskbar::reset_dock_settings,
         ])
         .setup(|app| {
+            taskbar::load_dock_settings_on_startup(app.handle());
             island::position_island(app.handle());
             island::start_cursor_watcher(app.handle().clone());
             dock::position_dock(app.handle());
