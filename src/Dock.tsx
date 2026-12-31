@@ -252,6 +252,11 @@ export default function Dock() {
       case "hub":
         return [
           {
+            id: "h-deck",
+            label: "Deck",
+            onClick: () => invoke("open_task_switcher").catch(() => {}),
+          },
+          {
             id: "h-open",
             label: "Hub",
             onClick: () => invoke("open_main_window").catch(() => {}),

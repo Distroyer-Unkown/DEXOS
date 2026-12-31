@@ -10,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   HardDrive,
+  Layers,
   LayoutGrid,
   PanelRight,
   Plus,
@@ -525,6 +526,24 @@ export default function App() {
               onClick={toggleDock}
             >
               {dockVisible ? "Hide Notch" : "Show Notch"}
+            </button>
+          </div>
+
+          <div className="module-card is-active">
+            <div className="module-header">
+              <div className="module-icon">
+                <Layers size={18} />
+              </div>
+              <span className="module-badge badge-active">Alt+Q</span>
+            </div>
+            <h3>Task Deck Switcher</h3>
+            <p>3D card-stack task manager with shuffle animation &amp; live previews</p>
+            <button
+              type="button"
+              className="module-toggle-btn"
+              onClick={() => invoke("open_task_switcher").catch(() => {})}
+            >
+              Open Task Deck
             </button>
           </div>
 

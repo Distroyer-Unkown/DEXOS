@@ -3,6 +3,7 @@ mod dock;
 mod folders;
 mod island;
 mod notion;
+mod switcher;
 mod sysmon;
 mod tweaks;
 mod updater;
@@ -98,6 +99,12 @@ pub fn run() {
             sysmon::get_live_system_metrics,
             sysmon::get_performance_config,
             sysmon::set_performance_config,
+            switcher::list_open_windows,
+            switcher::activate_window,
+            switcher::close_external_window,
+            switcher::toggle_minimize_external_window,
+            switcher::open_task_switcher,
+            switcher::close_task_switcher,
         ])
         .setup(|app| {
             island::position_island(app.handle());
@@ -105,8 +112,16 @@ pub fn run() {
             dock::position_dock(app.handle());
             dock::start_dock_cursor_watcher(app.handle().clone());
             folders::start_explorer_animator();
+            switcher::start_switcher_hotkey_listener(app.handle().clone());
 
             let show_item = MenuItem::with_id(app, "show", "Show DEXOS", true, None::<&str>)?;
+            let switcher_item = MenuItem::with_id(
+                app,
+                "open_switcher",
+                "Task Switcher (Alt+Q)",
+                true,
+                None::<&str>,
+            )?;
             let toggle_island_item = MenuItem::with_id(
                 app,
                 "toggle_island",
@@ -115,7 +130,10 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &toggle_island_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&show_item, &switcher_item, &toggle_island_item, &quit_item],
+            )?;
 
             TrayIconBuilder::new()
                 .menu(&menu)
@@ -123,6 +141,9 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         island::open_main_window(app.clone());
+                    }
+                    "open_switcher" => {
+                        switcher::open_task_switcher(app.clone());
                     }
                     "toggle_island" => {
                         if let Some(window) = app.get_webview_window("island") {

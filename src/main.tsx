@@ -7,6 +7,7 @@ import Dock from "./Dock";
 import FocusWidget from "./FocusWidget";
 import Island from "./Island";
 import NotionWidget from "./NotionWidget";
+import TaskManagerController from "./switcher/TaskManagerController";
 import "./styles.css";
 
 interface PerfCfg {
@@ -45,6 +46,8 @@ function renderView() {
       return <FocusWidget />;
     case "notion":
       return <NotionWidget />;
+    case "switcher":
+      return <TaskManagerController />;
     default:
       return <App />;
   }
