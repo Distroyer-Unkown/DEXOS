@@ -35,13 +35,13 @@ pub fn run() {
             island::get_quick_telemetry,
             island::get_media_status,
             island::media_control,
-            island::set_island_expanded,
             island::set_island_visible,
             island::is_island_visible,
             island::open_main_window,
         ])
         .setup(|app| {
-            island::position_island(app.handle(), false);
+            island::position_island(app.handle());
+            island::start_cursor_watcher(app.handle().clone());
 
             let show_item = MenuItem::with_id(app, "show", "Show DEXOS", true, None::<&str>)?;
             let toggle_island_item = MenuItem::with_id(
@@ -64,12 +64,7 @@ pub fn run() {
                     "toggle_island" => {
                         if let Some(window) = app.get_webview_window("island") {
                             let visible = window.is_visible().unwrap_or(true);
-                            if visible {
-                                let _ = window.hide();
-                            } else {
-                                island::position_island(app, false);
-                                let _ = window.show();
-                            }
+                            island::set_island_visible(app.clone(), !visible);
                         }
                     }
                     "quit" => {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   Cpu,
   ExternalLink,
@@ -54,11 +55,22 @@ export default function Island() {
   });
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
-  const collapseTimer = useRef<number | null>(null);
 
   useEffect(() => {
     document.body.classList.add("island-mode");
     return () => document.body.classList.remove("island-mode");
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<boolean>("island-expand", (event) => {
+      setExpanded(event.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -95,25 +107,6 @@ export default function Island() {
     return () => window.clearInterval(id);
   }, [timerRunning, timerSeconds]);
 
-  const setExpandedState = (next: boolean) => {
-    if (collapseTimer.current !== null) {
-      window.clearTimeout(collapseTimer.current);
-      collapseTimer.current = null;
-    }
-    setExpanded(next);
-    invoke("set_island_expanded", { expanded: next }).catch(() => {});
-  };
-
-  const handleMouseEnter = () => {
-    setExpandedState(true);
-  };
-
-  const handleMouseLeave = () => {
-    collapseTimer.current = window.setTimeout(() => {
-      setExpandedState(false);
-    }, 180);
-  };
-
   const handleMedia = (action: "toggle" | "next" | "prev") => {
     invoke<boolean>("media_control", { action })
       .then(() => invoke<MediaStatus>("get_media_status").then(setMedia))
@@ -128,17 +121,9 @@ export default function Island() {
   const hasAlert = media.is_playing || timerRunning;
 
   return (
-    <div
-      className={`island-root ${expanded ? "is-expanded" : "is-compact"}`}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-    >
+    <div className={`island-root ${expanded ? "is-expanded" : "is-hidden"}`}>
       <div className="island-pill">
-        {/* Compact Header Row */}
-        <div
-          className="island-compact-row"
-          onClick={() => setExpandedState(!expanded)}
-        >
+        <div className="island-compact-row">
           <div className="island-left">
             <span className={`island-dot ${hasAlert ? "active" : ""}`} />
             <span className="island-clock">{clock}</span>
@@ -157,115 +142,113 @@ export default function Island() {
                 <i />
               </span>
             ) : (
-              <span className="island-chip">
-                {telemetry.cpu_percent}% CPU
-              </span>
+              <span className="island-chip">{telemetry.cpu_percent}% CPU</span>
             )}
           </div>
         </div>
 
-        {/* Expanded Minimalist Drawer */}
-        {expanded && (
-          <div className="island-body">
-            <div className="island-media">
-              <div className="island-media-meta">
-                <div className="island-media-icon">
-                  <Music2 size={14} />
-                </div>
-                <div className="island-media-text">
-                  <span className="media-title">
-                    {media.has_session ? media.title : "No active media"}
-                  </span>
-                  <span className="media-artist">
-                    {media.has_session && media.artist
-                      ? media.artist
-                      : "Play music or video to control"}
-                  </span>
-                </div>
+        <div className="island-body">
+          <div className="island-media">
+            <div className="island-media-meta">
+              <div className="island-media-icon">
+                <Music2 size={14} />
               </div>
-
-              <div className="island-media-actions">
-                <button
-                  type="button"
-                  onClick={() => handleMedia("prev")}
-                  title="Previous"
-                >
-                  <SkipBack size={13} />
-                </button>
-                <button
-                  type="button"
-                  className="primary-btn"
-                  onClick={() => handleMedia("toggle")}
-                  title={media.is_playing ? "Pause" : "Play"}
-                >
-                  {media.is_playing ? <Pause size={13} /> : <Play size={13} />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMedia("next")}
-                  title="Next"
-                >
-                  <SkipForward size={13} />
-                </button>
+              <div className="island-media-text">
+                <span className="media-title">
+                  {media.has_session ? media.title : "No active media"}
+                </span>
+                <span className="media-artist">
+                  {media.has_session && media.artist
+                    ? media.artist
+                    : "Play music or video to control"}
+                </span>
               </div>
             </div>
 
-            <div className="island-footer">
-              <div className="island-timer-controls">
-                <Timer size={12} className="muted-icon" />
-                {[5, 15, 25].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className="mini-pill-btn"
-                    onClick={() => startPresetTimer(m)}
-                  >
-                    {m}m
-                  </button>
-                ))}
-                {timerSeconds > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      className="mini-pill-btn"
-                      onClick={() => setTimerRunning((r) => !r)}
-                      title={timerRunning ? "Pause timer" : "Resume timer"}
-                    >
-                      {timerRunning ? <Pause size={10} /> : <Play size={10} />}
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-pill-btn"
-                      onClick={() => {
-                        setTimerRunning(false);
-                        setTimerSeconds(0);
-                      }}
-                      title="Reset timer"
-                    >
-                      <RotateCcw size={10} />
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <div className="island-telemetry">
-                <span className="tel-item">
-                  <Cpu size={11} />
-                  {telemetry.cpu_percent}%
-                </span>
-                <span className="tel-item">RAM {telemetry.ram_percent}%</span>
-                <button
-                  type="button"
-                  className="mini-pill-btn"
-                  onClick={() => invoke("open_main_window").catch(() => {})}
-                  title="Open DEXOS Hub"
-                >
-                  <ExternalLink size={11} />
-                </button>
-              </div>
+            <div className="island-media-actions">
+              <button
+                type="button"
+                onClick={() => handleMedia("prev")}
+                title="Previous"
+              >
+                <SkipBack size={13} />
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={() => handleMedia("toggle")}
+                title={media.is_playing ? "Pause" : "Play"}
+              >
+                {media.is_playing ? <Pause size={13} /> : <Play size={13} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMedia("next")}
+                title="Next"
+              >
+                <SkipForward size={13} />
+              </button>
             </div>
           </div>
-        )}
+
+          <div className="island-footer">
+            <div className="island-timer-controls">
+              <Timer size={12} className="muted-icon" />
+              {[5, 15, 25].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="mini-pill-btn"
+                  onClick={() => startPresetTimer(m)}
+                >
+                  {m}m
+                </button>
+              ))}
+              {timerSeconds > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="mini-pill-btn"
+                    onClick={() => setTimerRunning((r) => !r)}
+                    title={timerRunning ? "Pause timer" : "Resume timer"}
+                  >
+                    {timerRunning ? <Pause size={10} /> : <Play size={10} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-pill-btn"
+                    onClick={() => {
+                      setTimerRunning(false);
+                      setTimerSeconds(0);
+                    }}
+                    title="Reset timer"
+                  >
+                    <RotateCcw size={10} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="island-telemetry">
+              <span className="tel-item">
+                <Cpu size={11} />
+                {telemetry.cpu_percent}%
+              </span>
+              <span className="tel-item">RAM {telemetry.ram_percent}%</span>
+              <button
+                type="button"
+                className="mini-pill-btn"
+                onClick={() => invoke("open_main_window").catch(() => {})}
+                title="Open DEXOS Hub"
+              >
+                <ExternalLink size={11} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Subtle top-edge lip indicator visible when auto-hidden */}
+        <div className={`island-peek-lip ${hasAlert ? "active" : ""}`} />
       </div>
     </div>
   );

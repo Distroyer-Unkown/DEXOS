@@ -1,6 +1,10 @@
 use serde::Serialize;
-use std::sync::Mutex;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
 
 #[cfg(windows)]
 use windows::{
@@ -8,16 +12,20 @@ use windows::{
         GlobalSystemMediaTransportControlsSessionManager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus,
     },
-    Win32::Foundation::FILETIME,
+    Win32::Foundation::{FILETIME, POINT},
     Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
     Win32::System::Threading::GetSystemTimes,
+    Win32::UI::WindowsAndMessaging::GetCursorPos,
 };
 
-const COMPACT_WIDTH: f64 = 216.0;
-const COMPACT_HEIGHT: f64 = 42.0;
-const EXPANDED_WIDTH: f64 = 408.0;
-const EXPANDED_HEIGHT: f64 = 168.0;
-const TOP_MARGIN: f64 = 10.0;
+const ISLAND_WINDOW_WIDTH: f64 = 440.0;
+const ISLAND_WINDOW_HEIGHT: f64 = 200.0;
+const TOP_TRIGGER_Y: f64 = 5.0;
+const TOP_TRIGGER_HALF_W: f64 = 135.0;
+const EXPANDED_HALF_W: f64 = 212.0;
+const EXPANDED_H: f64 = 180.0;
+
+static ISLAND_ENABLED: AtomicBool = AtomicBool::new(true);
 
 #[derive(Default)]
 pub struct CpuState {
@@ -203,39 +211,108 @@ pub fn media_control(action: String) -> bool {
     }
 }
 
-pub fn position_island(app: &AppHandle, expanded: bool) {
+pub fn position_island(app: &AppHandle) {
     let Some(window) = app.get_webview_window("island") else {
         return;
     };
 
-    let (width, height) = if expanded {
-        (EXPANDED_WIDTH, EXPANDED_HEIGHT)
-    } else {
-        (COMPACT_WIDTH, COMPACT_HEIGHT)
-    };
-
-    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_size(LogicalSize::new(ISLAND_WINDOW_WIDTH, ISLAND_WINDOW_HEIGHT));
 
     if let Ok(Some(monitor)) = window.primary_monitor() {
         let scale = monitor.scale_factor();
         let monitor_width = monitor.size().width as f64 / scale;
-        let x = ((monitor_width - width) / 2.0).max(0.0);
-        let _ = window.set_position(LogicalPosition::new(x, TOP_MARGIN));
+        let monitor_x = monitor.position().x as f64 / scale;
+        let monitor_y = monitor.position().y as f64 / scale;
+        let x = monitor_x + ((monitor_width - ISLAND_WINDOW_WIDTH) / 2.0).max(0.0);
+        let _ = window.set_position(LogicalPosition::new(x, monitor_y));
+    }
+
+    let _ = window.set_ignore_cursor_events(true);
+}
+
+pub fn start_cursor_watcher(app: AppHandle) {
+    #[cfg(windows)]
+    std::thread::spawn(move || {
+        let mut is_expanded = false;
+        let mut leave_since: Option<Instant> = None;
+
+        loop {
+            std::thread::sleep(Duration::from_millis(16));
+
+            if !ISLAND_ENABLED.load(Ordering::Relaxed) {
+                if is_expanded {
+                    is_expanded = false;
+                    if let Some(window) = app.get_webview_window("island") {
+                        let _ = window.set_ignore_cursor_events(true);
+                        let _ = window.emit("island-expand", false);
+                    }
+                }
+                continue;
+            }
+
+            let Some(window) = app.get_webview_window("island") else {
+                continue;
+            };
+            let Ok(Some(monitor)) = window.primary_monitor() else {
+                continue;
+            };
+
+            let mut pt = POINT::default();
+            if unsafe { GetCursorPos(&mut pt) }.is_err() {
+                continue;
+            }
+
+            let scale = monitor.scale_factor();
+            let mon_x = monitor.position().x as f64 / scale;
+            let mon_y = monitor.position().y as f64 / scale;
+            let mon_w = monitor.size().width as f64 / scale;
+            let center_x = mon_x + mon_w / 2.0;
+
+            let cur_x = pt.x as f64 / scale;
+            let cur_y = pt.y as f64 / scale;
+            let rel_y = cur_y - mon_y;
+            let dist_x = (cur_x - center_x).abs();
+
+            if !is_expanded {
+                if rel_y >= 0.0 && rel_y <= TOP_TRIGGER_Y && dist_x <= TOP_TRIGGER_HALF_W {
+                    is_expanded = true;
+                    leave_since = None;
+                    let _ = window.set_ignore_cursor_events(false);
+                    let _ = window.emit("island-expand", true);
+                }
+            } else {
+                let inside = rel_y >= 0.0 && rel_y <= EXPANDED_H && dist_x <= EXPANDED_HALF_W;
+                if inside {
+                    leave_since = None;
+                } else {
+                    let now = Instant::now();
+                    let started = *leave_since.get_or_insert(now);
+                    if now.duration_since(started) >= Duration::from_millis(220) {
+                        is_expanded = false;
+                        leave_since = None;
+                        let _ = window.emit("island-expand", false);
+                        std::thread::sleep(Duration::from_millis(240));
+                        let _ = window.set_ignore_cursor_events(true);
+                    }
+                }
+            }
+        }
+    });
+
+    #[cfg(not(windows))]
+    {
+        let _ = app;
     }
 }
 
 #[tauri::command]
-pub fn set_island_expanded(app: AppHandle, expanded: bool) {
-    position_island(&app, expanded);
-}
-
-#[tauri::command]
 pub fn set_island_visible(app: AppHandle, visible: bool) -> bool {
+    ISLAND_ENABLED.store(visible, Ordering::Relaxed);
     let Some(window) = app.get_webview_window("island") else {
         return false;
     };
     if visible {
-        position_island(&app, false);
+        position_island(&app);
         let _ = window.show();
     } else {
         let _ = window.hide();
