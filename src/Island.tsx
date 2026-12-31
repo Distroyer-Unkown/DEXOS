@@ -1,17 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  Cpu,
-  ExternalLink,
-  Music2,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipBack,
-  SkipForward,
-  Timer,
-} from "lucide-react";
+import { Cpu, ExternalLink, Music2, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import "./island.css";
 
 interface MediaStatus {
@@ -24,6 +14,41 @@ interface MediaStatus {
 interface QuickTelemetry {
   cpu_percent: number;
   ram_percent: number;
+}
+
+function PrevIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="4" y="5" width="2.6" height="14" rx="1.3" />
+      <path d="M18.6 5.6a1.2 1.2 0 0 0-1.26-.08l-8.5 5.3a1.4 1.4 0 0 0 0 2.36l8.5 5.3A1.2 1.2 0 0 0 19.2 17.4V6.6a1.2 1.2 0 0 0-.6-1Z" />
+    </svg>
+  );
+}
+
+function NextIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="17.4" y="5" width="2.6" height="14" rx="1.3" />
+      <path d="M5.4 5.6a1.2 1.2 0 0 1 1.26-.08l8.5 5.3a1.4 1.4 0 0 1 0 2.36l-8.5 5.3A1.2 1.2 0 0 1 4.8 17.4V6.6a1.2 1.2 0 0 1 .6-1Z" />
+    </svg>
+  );
+}
+
+function PlayFilledIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M7.5 5.2a1.3 1.3 0 0 1 1.98-1.1l10.2 6.4a1.75 1.75 0 0 1 0 2.96l-10.2 6.4A1.3 1.3 0 0 1 7.5 18.8V5.2Z" />
+    </svg>
+  );
+}
+
+function PauseFilledIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6" y="4.5" width="4.4" height="15" rx="1.8" />
+      <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.8" />
+    </svg>
+  );
 }
 
 function formatClock(date: Date): string {
@@ -150,8 +175,8 @@ export default function Island() {
         <div className="island-body">
           <div className="island-media">
             <div className="island-media-meta">
-              <div className="island-media-icon">
-                <Music2 size={14} />
+              <div className={`island-media-icon ${media.is_playing ? "playing" : ""}`}>
+                <Music2 size={16} />
               </div>
               <div className="island-media-text">
                 <span className="media-title">
@@ -168,25 +193,27 @@ export default function Island() {
             <div className="island-media-actions">
               <button
                 type="button"
+                className="transport-btn"
                 onClick={() => handleMedia("prev")}
                 title="Previous"
               >
-                <SkipBack size={13} />
+                <PrevIcon />
               </button>
               <button
                 type="button"
-                className="primary-btn"
+                className="transport-btn play-toggle-btn"
                 onClick={() => handleMedia("toggle")}
                 title={media.is_playing ? "Pause" : "Play"}
               >
-                {media.is_playing ? <Pause size={13} /> : <Play size={13} />}
+                {media.is_playing ? <PauseFilledIcon /> : <PlayFilledIcon />}
               </button>
               <button
                 type="button"
+                className="transport-btn"
                 onClick={() => handleMedia("next")}
                 title="Next"
               >
-                <SkipForward size={13} />
+                <NextIcon />
               </button>
             </div>
           </div>
@@ -247,7 +274,6 @@ export default function Island() {
           </div>
         </div>
 
-        {/* Subtle top-edge lip indicator visible when auto-hidden */}
         <div className={`island-peek-lip ${hasAlert ? "active" : ""}`} />
       </div>
     </div>
