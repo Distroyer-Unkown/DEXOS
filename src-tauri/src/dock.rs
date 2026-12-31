@@ -21,8 +21,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const DOCK_WINDOW_WIDTH: f64 = 360.0;
 const DOCK_WINDOW_HEIGHT: f64 = 460.0;
-const RIGHT_TRIGGER_PX: f64 = 5.0;
-const EXPANDED_W: f64 = 350.0;
+const RIGHT_TRIGGER_PX: f64 = 4.0;
+const TRIGGER_HALF_HEIGHT: f64 = 60.0;
+const EXPANDED_W: f64 = 195.0;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -417,15 +418,18 @@ pub fn start_dock_cursor_watcher(app: AppHandle) {
             let mon_h = monitor.size().height as f64 / scale;
 
             let right_edge = mon_x + mon_w;
+            let mid_y = mon_y + mon_h / 2.0;
             let band_top = mon_y + ((mon_h - DOCK_WINDOW_HEIGHT) / 2.0).max(0.0);
             let band_bottom = band_top + DOCK_WINDOW_HEIGHT;
 
             let cur_x = pt.x as f64 / scale;
             let cur_y = pt.y as f64 / scale;
-            let in_y_band = cur_y >= band_top + 20.0 && cur_y <= band_bottom - 20.0;
+            let in_trigger_y = (cur_y - mid_y).abs() <= TRIGGER_HALF_HEIGHT;
 
             if !is_expanded {
-                if cur_x >= right_edge - RIGHT_TRIGGER_PX && cur_x <= right_edge + 2.0 && in_y_band
+                if cur_x >= right_edge - RIGHT_TRIGGER_PX
+                    && cur_x <= right_edge + 2.0
+                    && in_trigger_y
                 {
                     is_expanded = true;
                     leave_since = None;
@@ -435,8 +439,8 @@ pub fn start_dock_cursor_watcher(app: AppHandle) {
             } else {
                 let inside = cur_x >= right_edge - EXPANDED_W
                     && cur_x <= right_edge + 2.0
-                    && cur_y >= band_top
-                    && cur_y <= band_bottom;
+                    && cur_y >= band_top + 45.0
+                    && cur_y <= band_bottom - 45.0;
                 if inside {
                     leave_since = None;
                 } else {
