@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EyeOff, Pause, Play, RotateCcw, X } from "lucide-react";
 import "./widgets.css";
 
@@ -184,6 +185,15 @@ export default function FocusWidget() {
             </button>
           </div>
         </div>
+
+        <div
+          className="widget-resize-grip"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            getCurrentWindow().startResizeDragging("SouthEast").catch(() => {});
+          }}
+          title="Drag to resize"
+        />
       </div>
     </div>
   );

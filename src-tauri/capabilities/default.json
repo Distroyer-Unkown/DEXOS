@@ -5,6 +5,7 @@
   "windows": ["main", "island", "widget-focus", "widget-notion"],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging"
   ]
 }

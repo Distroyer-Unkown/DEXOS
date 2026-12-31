@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Check, Plus, RefreshCw, Settings2, X } from "lucide-react";
 import "./widgets.css";
 
@@ -207,6 +208,15 @@ export default function NotionWidget() {
             </form>
           </>
         )}
+
+        <div
+          className="widget-resize-grip"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            getCurrentWindow().startResizeDragging("SouthEast").catch(() => {});
+          }}
+          title="Drag to resize"
+        />
       </div>
     </div>
   );

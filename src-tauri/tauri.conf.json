@@ -40,12 +40,14 @@
         "url": "/?view=focus",
         "width": 324,
         "height": 286,
+        "minWidth": 270,
+        "minHeight": 250,
         "visible": false,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": false,
         "skipTaskbar": true,
-        "resizable": false,
+        "resizable": true,
         "shadow": false
       },
       {
@@ -54,12 +56,14 @@
         "url": "/?view=notion",
         "width": 344,
         "height": 360,
+        "minWidth": 280,
+        "minHeight": 260,
         "visible": false,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": false,
         "skipTaskbar": true,
-        "resizable": false,
+        "resizable": true,
         "shadow": false
       }
     ],
