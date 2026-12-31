@@ -19,10 +19,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
 };
 
-const DOCK_WINDOW_WIDTH: f64 = 340.0;
+const DOCK_WINDOW_WIDTH: f64 = 360.0;
 const DOCK_WINDOW_HEIGHT: f64 = 460.0;
 const RIGHT_TRIGGER_PX: f64 = 5.0;
-const EXPANDED_W: f64 = 330.0;
+const EXPANDED_W: f64 = 350.0;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
