@@ -20,8 +20,8 @@ const plannedModules = [
   {
     id: "motion-island",
     name: "Motion Island",
-    desc: "Floating top pill for media, timers & live alerts",
-    status: "Planned",
+    desc: "Floating top pill for media, focus timer & live telemetry",
+    status: "Active",
     icon: Sparkles,
   },
   {
@@ -49,6 +49,7 @@ const plannedModules = [
 
 export default function App() {
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
+  const [islandVisible, setIslandVisible] = useState(true);
 
   useEffect(() => {
     invoke<SystemInfo>("get_system_info")
@@ -60,7 +61,18 @@ export default function App() {
           app_version: "0.1.0",
         });
       });
+
+    invoke<boolean>("is_island_visible")
+      .then(setIslandVisible)
+      .catch(() => {});
   }, []);
+
+  const toggleIsland = () => {
+    const next = !islandVisible;
+    invoke<boolean>("set_island_visible", { visible: next })
+      .then(setIslandVisible)
+      .catch(() => {});
+  };
 
   return (
     <div className="app-shell">
@@ -104,16 +116,33 @@ export default function App() {
         <div className="modules-grid">
           {plannedModules.map((mod) => {
             const Icon = mod.icon;
+            const isActive = mod.status === "Active";
             return (
-              <div key={mod.id} className="module-card">
+              <div
+                key={mod.id}
+                className={`module-card ${isActive ? "is-active" : ""}`}
+              >
                 <div className="module-header">
                   <div className="module-icon">
                     <Icon size={18} />
                   </div>
-                  <span className="module-badge">{mod.status}</span>
+                  <span
+                    className={`module-badge ${isActive ? "badge-active" : ""}`}
+                  >
+                    {mod.status}
+                  </span>
                 </div>
                 <h3>{mod.name}</h3>
                 <p>{mod.desc}</p>
+                {mod.id === "motion-island" && (
+                  <button
+                    type="button"
+                    className="module-toggle-btn"
+                    onClick={toggleIsland}
+                  >
+                    {islandVisible ? "Hide Island" : "Show Island"}
+                  </button>
+                )}
               </div>
             );
           })}

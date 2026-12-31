@@ -12,12 +12,27 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "DEXOS",
         "width": 1040,
         "height": 680,
         "minWidth": 820,
         "minHeight": 540,
         "resizable": true
+      },
+      {
+        "label": "island",
+        "title": "DEXOS Motion Island",
+        "url": "/?view=island",
+        "width": 216,
+        "height": 42,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {

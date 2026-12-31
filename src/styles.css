@@ -169,6 +169,29 @@ body {
   color: var(--muted);
 }
 
+.module-badge.badge-active {
+  background: rgba(61, 220, 151, 0.16);
+  color: var(--green);
+}
+
+.module-toggle-btn {
+  margin-top: 14px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(91, 140, 255, 0.35);
+  background: rgba(91, 140, 255, 0.14);
+  color: #dbe7ff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.module-toggle-btn:hover {
+  background: rgba(91, 140, 255, 0.25);
+}
+
 .module-card h3 {
   font-size: 1rem;
   margin-bottom: 6px;
