@@ -284,7 +284,7 @@ fn animate_window_macos_spring(hwnd: HWND) {
             if p >= 1.0 {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(8));
+            std::thread::sleep(Duration::from_micros(7140));
         }
 
         let _ = SetWindowPos(

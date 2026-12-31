@@ -207,13 +207,14 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       case "restoring":
         return {
           opacity: 0,
-          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.45)`,
+          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) rotateY(-14deg) skewY(6deg) scale(0.35, 0.78)`,
           transition: "none",
         };
       case "open":
         return {
           opacity: 1,
-          transform: "translate3d(0, 0, 0) scale(1)",
+          transform:
+            "perspective(900px) translate3d(0, 0, 0) rotateY(0deg) skewY(0deg) scale(1, 1)",
           transition: `transform ${ANIM_DURATIONS.open}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(
             ANIM_DURATIONS.open * 0.72
           )}ms cubic-bezier(0.22, 1, 0.36, 1)`,
@@ -221,7 +222,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       case "closing":
         return {
           opacity: 0,
-          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.8)`,
+          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.8)`,
           transition: `transform ${ANIM_DURATIONS.close}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${Math.round(
             ANIM_DURATIONS.close * 0.85
           )}ms cubic-bezier(0.16, 1, 0.3, 1)`,
@@ -231,7 +232,7 @@ export function useWindowAnimation(widgetId: "focus" | "notion") {
       case "minimized":
         return {
           opacity: 0,
-          transform: `translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) scale(0.45)`,
+          transform: `perspective(900px) translate3d(${originOffset.dx}px, ${originOffset.dy}px, 0) rotateY(-14deg) skewY(6deg) scale(0.35, 0.78)`,
           transition: `transform ${ANIM_DURATIONS.minimize}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(
             ANIM_DURATIONS.minimize * 0.82
           )}ms cubic-bezier(0.22, 1, 0.36, 1)`,

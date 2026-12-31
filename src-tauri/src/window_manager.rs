@@ -338,7 +338,7 @@ pub async fn toggle_maximize_widget(app: AppHandle, id: String) -> Result<bool, 
             if p >= 1.0 {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(8));
+            std::thread::sleep(Duration::from_micros(7140));
         }
     }
 
