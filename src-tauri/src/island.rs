@@ -18,8 +18,8 @@ use windows::{
     Win32::UI::WindowsAndMessaging::GetCursorPos,
 };
 
-const ISLAND_WINDOW_WIDTH: f64 = 440.0;
-const ISLAND_WINDOW_HEIGHT: f64 = 200.0;
+const ISLAND_WINDOW_WIDTH: f64 = 468.0;
+const ISLAND_WINDOW_HEIGHT: f64 = 216.0;
 const TOP_TRIGGER_Y: f64 = 5.0;
 const TOP_TRIGGER_HALF_W: f64 = 135.0;
 const EXPANDED_HALF_W: f64 = 212.0;
