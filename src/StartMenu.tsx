@@ -3,7 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Layers, Search, Settings, Sparkles } from "lucide-react";
 import AppIcon from "./AppIcons";
-import { AvailableApp, DockConfig, FavoriteApp } from "./dockSettings";
+import {
+  AvailableApp,
+  DockConfig,
+  FavoriteApp,
+  findMatchingWindow,
+  OpenWindowCard,
+} from "./dockSettings";
 
 const RECENT_KEY = "dexos_recent_apps_v1";
 
@@ -40,6 +46,7 @@ export default function StartMenu() {
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useState<FavoriteApp[]>([]);
   const [allApps, setAllApps] = useState<AvailableApp[]>([]);
+  const [openWindows, setOpenWindows] = useState<OpenWindowCard[]>([]);
   const [recents, setRecents] = useState<RecentEntry[]>(() => loadRecents());
 
   useEffect(() => {
@@ -50,12 +57,25 @@ export default function StartMenu() {
     invoke<AvailableApp[]>("list_available_apps")
       .then(setAllApps)
       .catch(() => {});
+    invoke<OpenWindowCard[]>("list_open_windows")
+      .then(setOpenWindows)
+      .catch(() => {});
 
     let unlistenCfg: (() => void) | undefined;
+    let unlistenState: (() => void) | undefined;
     listen<DockConfig>("dock-config-updated", (e) => {
       setFavorites(e.payload.favorites);
     }).then((fn) => {
       unlistenCfg = fn;
+    });
+    listen<boolean>("start-menu-state", (e) => {
+      if (e.payload) {
+        invoke<OpenWindowCard[]>("list_open_windows")
+          .then(setOpenWindows)
+          .catch(() => {});
+      }
+    }).then((fn) => {
+      unlistenState = fn;
     });
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -69,6 +89,7 @@ export default function StartMenu() {
     return () => {
       document.body.classList.remove("startmenu-mode");
       unlistenCfg?.();
+      unlistenState?.();
       window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
@@ -76,7 +97,15 @@ export default function StartMenu() {
   const launch = (name: string, target: string) => {
     saveRecent(name, target);
     setRecents(loadRecents());
-    invoke("launch_app", { target }).catch(() => {});
+    const match = findMatchingWindow(
+      { id: name, name, target },
+      openWindows
+    );
+    if (match) {
+      invoke("activate_window", { hwnd: match.hwnd }).catch(() => {});
+    } else {
+      invoke("launch_app", { target }).catch(() => {});
+    }
     invoke("close_start_menu").catch(() => {});
   };
 

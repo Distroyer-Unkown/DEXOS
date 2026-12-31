@@ -1,8 +1,38 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Cpu, ExternalLink, Music2, Pause, Play, RotateCcw, Timer } from "lucide-react";
+import {
+  Bluetooth,
+  BluetoothOff,
+  ChevronRight,
+  Cpu,
+  ExternalLink,
+  Music2,
+  Pause,
+  Play,
+  RotateCcw,
+  Timer,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import "./island.css";
+
+interface WifiStatus {
+  supported: boolean;
+  enabled: boolean;
+  connected: boolean;
+  ssid: string | null;
+  signal: string | null;
+  networks: { ssid: string; signal: string; security: string }[];
+  note: string | null;
+}
+
+interface BluetoothStatus {
+  supported: boolean;
+  enabled: boolean;
+  devices: { name: string; status: string }[];
+  note: string | null;
+}
 
 interface MediaStatus {
   has_session: boolean;
@@ -80,6 +110,10 @@ export default function Island() {
   });
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [wifi, setWifi] = useState<WifiStatus | null>(null);
+  const [bt, setBt] = useState<BluetoothStatus | null>(null);
+  const [openConn, setOpenConn] = useState<"wifi" | "bluetooth" | null>(null);
+  const [webBtMsg, setWebBtMsg] = useState<string | null>(null);
 
   useEffect(() => {
     document.body.classList.add("island-mode");
@@ -90,6 +124,12 @@ export default function Island() {
     let unlisten: (() => void) | undefined;
     listen<boolean>("island-expand", (event) => {
       setExpanded(event.payload);
+      if (!event.payload) {
+        setOpenConn(null);
+      } else {
+        invoke<WifiStatus>("get_wifi_status").then(setWifi).catch(() => {});
+        invoke<BluetoothStatus>("get_bluetooth_status").then(setBt).catch(() => {});
+      }
     }).then((fn) => {
       unlisten = fn;
     });
@@ -145,6 +185,26 @@ export default function Island() {
   };
 
   const hasAlert = media.is_playing || timerRunning;
+  const wifiOn = Boolean(wifi?.supported && wifi.enabled && wifi.connected);
+  const btOn = Boolean(bt?.supported && bt.enabled);
+
+  const handleWebBtScan = async () => {
+    const nav = navigator as Navigator & {
+      bluetooth?: {
+        requestDevice: (opts: { acceptAllDevices: boolean }) => Promise<{ name?: string }>;
+      };
+    };
+    if (!nav.bluetooth) {
+      setWebBtMsg("Web Bluetooth API unavailable here.");
+      return;
+    }
+    try {
+      const dev = await nav.bluetooth.requestDevice({ acceptAllDevices: true });
+      setWebBtMsg(`Selected: ${dev.name || "Bluetooth Device"}`);
+    } catch (err) {
+      setWebBtMsg(err instanceof Error ? err.message : "Scan cancelled.");
+    }
+  };
 
   return (
     <div className={`island-root ${expanded ? "is-expanded" : "is-hidden"}`}>
@@ -174,6 +234,155 @@ export default function Island() {
         </div>
 
         <div className="island-body">
+          {/* Connectivity: Wi-Fi & Bluetooth */}
+          <div className="island-conn-row">
+            <button
+              type="button"
+              className={`island-conn-tile ${wifiOn ? "is-on" : ""} ${
+                openConn === "wifi" ? "is-selected" : ""
+              }`}
+              onClick={() =>
+                setOpenConn((c) => (c === "wifi" ? null : "wifi"))
+              }
+            >
+              <span className={`conn-ico ${wifiOn ? "on" : ""}`}>
+                {wifiOn ? <Wifi size={14} /> : <WifiOff size={14} />}
+              </span>
+              <span className="conn-text">
+                <strong>Wi-Fi</strong>
+                <small>
+                  {wifi === null
+                    ? "Checking..."
+                    : !wifi.supported
+                    ? "Unavailable"
+                    : wifi.connected
+                    ? wifi.ssid || "Connected"
+                    : "Disconnected"}
+                </small>
+              </span>
+              <ChevronRight size={13} className="conn-chev" />
+            </button>
+
+            <button
+              type="button"
+              className={`island-conn-tile ${btOn ? "is-on" : ""} ${
+                openConn === "bluetooth" ? "is-selected" : ""
+              }`}
+              onClick={() =>
+                setOpenConn((c) => (c === "bluetooth" ? null : "bluetooth"))
+              }
+            >
+              <span className={`conn-ico ${btOn ? "on" : ""}`}>
+                {btOn ? <Bluetooth size={14} /> : <BluetoothOff size={14} />}
+              </span>
+              <span className="conn-text">
+                <strong>Bluetooth</strong>
+                <small>
+                  {bt === null
+                    ? "Checking..."
+                    : !bt.supported
+                    ? "Unavailable"
+                    : bt.enabled
+                    ? `${bt.devices.length} ready`
+                    : "Off"}
+                </small>
+              </span>
+              <ChevronRight size={13} className="conn-chev" />
+            </button>
+          </div>
+
+          {openConn === "wifi" && (
+            <div className="island-conn-details">
+              <div className="conn-det-top">
+                <span>
+                  {!wifi?.supported
+                    ? "Wi-Fi unavailable"
+                    : wifi.connected
+                    ? `${wifi.ssid ?? "Connected"}${
+                        wifi.signal ? ` • ${wifi.signal}` : ""
+                      }`
+                    : "Not connected"}
+                </span>
+                <button
+                  type="button"
+                  className="mini-pill-btn"
+                  onClick={() =>
+                    invoke("launch_app", {
+                      target: "ms-settings:network-wifi",
+                    }).catch(() => {})
+                  }
+                >
+                  Settings
+                </button>
+              </div>
+              {wifi?.networks && wifi.networks.length > 0 ? (
+                <div className="conn-det-list">
+                  {wifi.networks.slice(0, 4).map((n, idx) => (
+                    <div key={`${n.ssid}-${idx}`} className="conn-det-item">
+                      <span>{n.ssid}</span>
+                      <small>{n.signal}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="conn-det-note">
+                  {wifi?.note || "No networks discovered."}
+                </div>
+              )}
+            </div>
+          )}
+
+          {openConn === "bluetooth" && (
+            <div className="island-conn-details">
+              <div className="conn-det-top">
+                <span>
+                  {!bt?.supported
+                    ? "Bluetooth unavailable"
+                    : bt.enabled
+                    ? "Bluetooth Active"
+                    : "Bluetooth Off"}
+                </span>
+                <div style={{ display: "flex", gap: 4 }}>
+                  {"bluetooth" in navigator && (
+                    <button
+                      type="button"
+                      className="mini-pill-btn"
+                      onClick={handleWebBtScan}
+                    >
+                      Scan
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="mini-pill-btn"
+                    onClick={() =>
+                      invoke("launch_app", {
+                        target: "ms-settings:bluetooth",
+                      }).catch(() => {})
+                    }
+                  >
+                    Settings
+                  </button>
+                </div>
+              </div>
+              {webBtMsg && <div className="conn-det-note">{webBtMsg}</div>}
+              {bt?.devices && bt.devices.length > 0 ? (
+                <div className="conn-det-list">
+                  {bt.devices.slice(0, 4).map((d, idx) => (
+                    <div key={`${d.name}-${idx}`} className="conn-det-item">
+                      <span>{d.name}</span>
+                      <small>{d.status}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="conn-det-note">
+                  {bt?.note || "No paired devices reported."}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="island-media">
             <div className="island-media-meta">
               <div className={`island-media-icon ${media.is_playing ? "playing" : ""}`}>

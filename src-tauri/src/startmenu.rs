@@ -1,10 +1,19 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const START_MENU_W: f64 = 520.0;
 const START_MENU_H: f64 = 540.0;
 
 static START_MENU_OPEN: AtomicBool = AtomicBool::new(false);
+static LAST_AUTO_CLOSE_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 fn ensure_start_menu_window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
     if let Some(win) = app.get_webview_window("startmenu") {
@@ -28,6 +37,7 @@ fn ensure_start_menu_window(app: &AppHandle) -> Result<tauri::WebviewWindow, Str
     win.on_window_event(move |event| {
         if let tauri::WindowEvent::Focused(false) = event {
             if START_MENU_OPEN.swap(false, Ordering::Relaxed) {
+                LAST_AUTO_CLOSE_MS.store(now_ms(), Ordering::Relaxed);
                 if let Some(w) = app_clone.get_webview_window("startmenu") {
                     let _ = w.hide();
                 }
@@ -47,6 +57,13 @@ pub fn toggle_start_menu(app: AppHandle) -> Result<bool, String> {
         START_MENU_OPEN.store(false, Ordering::Relaxed);
         let _ = win.hide();
         let _ = app.emit("start-menu-state", false);
+        return Ok(false);
+    }
+
+    // If Focused(false) just auto-closed the menu because the user clicked the Start button,
+    // treat this click as closing the menu rather than immediately re-opening it.
+    let closed_ago = now_ms().saturating_sub(LAST_AUTO_CLOSE_MS.load(Ordering::Relaxed));
+    if closed_ago < 260 {
         return Ok(false);
     }
 
