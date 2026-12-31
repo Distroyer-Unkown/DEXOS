@@ -55,6 +55,19 @@ function describeRoundedArcWedge(
 ): string {
   const minA = Math.min(startAngle, endAngle);
   const maxA = Math.max(startAngle, endAngle);
+  const largeArc = maxA - minA > 180 ? 1 : 0;
+
+  if (innerR <= 0) {
+    const p1 = polarToCartesian(cx, cy, outerR, minA);
+    const p2 = polarToCartesian(cx, cy, outerR, maxA);
+    return [
+      `M ${cx.toFixed(2)} ${cy.toFixed(2)}`,
+      `L ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+      `A ${outerR} ${outerR} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+      "Z",
+    ].join(" ");
+  }
+
   const cr = Math.min(cornerR, (outerR - innerR) * 0.42);
 
   const dAOuter = (cr / outerR) * (180 / Math.PI);
@@ -73,8 +86,6 @@ function describeRoundedArcWedge(
   const cInnerEnd = polarToCartesian(cx, cy, innerR, maxA);
   const cInnerStart = polarToCartesian(cx, cy, innerR, minA);
   const cOuterStart = polarToCartesian(cx, cy, outerR, minA);
-
-  const largeArc = maxA - minA > 180 ? 1 : 0;
 
   return [
     `M ${oStart.x.toFixed(2)} ${oStart.y.toFixed(2)}`,

@@ -9,6 +9,12 @@ import "./styles.css";
 
 const view = new URLSearchParams(window.location.search).get("view");
 
+if (view) {
+  document.body.classList.add("overlay-mode");
+} else {
+  document.body.classList.add("hub-mode");
+}
+
 function renderView() {
   switch (view) {
     case "island":
