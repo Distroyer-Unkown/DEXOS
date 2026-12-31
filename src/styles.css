@@ -379,6 +379,38 @@ body.hub-mode {
   background: rgba(61, 220, 151, 0.12);
 }
 
+.tweak-pill-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(91, 140, 255, 0.35);
+  background: rgba(91, 140, 255, 0.15);
+  color: #dbe7ff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.tweak-pill-btn:hover {
+  background: rgba(91, 140, 255, 0.28);
+}
+
+.tweak-pill-btn.rollback {
+  border-color: rgba(255, 196, 87, 0.35);
+  background: rgba(255, 196, 87, 0.14);
+  color: #ffe2a8;
+}
+
+.tweak-pill-btn.rollback:hover {
+  background: rgba(255, 196, 87, 0.26);
+}
+
+.tweak-error {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: #ff8f8f;
+}
+
 .module-card h3 {
   font-size: 1rem;
   margin-bottom: 6px;

@@ -2,6 +2,7 @@ mod cleaner;
 mod dock;
 mod island;
 mod notion;
+mod tweaks;
 mod widgets;
 
 use serde::Serialize;
@@ -65,6 +66,10 @@ pub fn run() {
             cleaner::list_quarantine,
             cleaner::restore_quarantine_batch,
             cleaner::purge_quarantine_batch,
+            tweaks::list_tweaks,
+            tweaks::get_tweak_audit_log,
+            tweaks::apply_tweak,
+            tweaks::rollback_tweak,
         ])
         .setup(|app| {
             island::position_island(app.handle());

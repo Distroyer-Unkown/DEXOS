@@ -69,6 +69,21 @@ interface CleanReport {
   batch_id: string;
 }
 
+interface TweakStatus {
+  id: string;
+  name: string;
+  description: string;
+  applied: boolean;
+  has_backup: boolean;
+}
+
+interface AuditEntry {
+  timestamp_ms: number;
+  tweak_id: string;
+  tweak_name: string;
+  action: string;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -104,6 +119,9 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [cleanStatus, setCleanStatus] = useState("");
+  const [tweaks, setTweaks] = useState<TweakStatus[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+  const [tweakError, setTweakError] = useState("");
 
   useEffect(() => {
     invoke<SystemInfo>("get_system_info")
@@ -130,6 +148,10 @@ export default function App() {
     invoke<DockConfig>("get_dock_config").then(setDockConfig).catch(() => {});
     invoke<QuarantineBatchSummary[]>("list_quarantine")
       .then(setQuarantine)
+      .catch(() => {});
+    invoke<TweakStatus[]>("list_tweaks").then(setTweaks).catch(() => {});
+    invoke<AuditEntry[]>("get_tweak_audit_log")
+      .then(setAuditLog)
       .catch(() => {});
   }, []);
 
@@ -254,6 +276,30 @@ export default function App() {
           .catch(() => {});
       })
       .catch((err) => setCleanStatus(String(err)));
+  };
+
+  const handleApplyTweak = (id: string) => {
+    setTweakError("");
+    invoke<TweakStatus[]>("apply_tweak", { id })
+      .then((res) => {
+        setTweaks(res);
+        invoke<AuditEntry[]>("get_tweak_audit_log")
+          .then(setAuditLog)
+          .catch(() => {});
+      })
+      .catch((err) => setTweakError(String(err)));
+  };
+
+  const handleRollbackTweak = (id: string) => {
+    setTweakError("");
+    invoke<TweakStatus[]>("rollback_tweak", { id })
+      .then((res) => {
+        setTweaks(res);
+        invoke<AuditEntry[]>("get_tweak_audit_log")
+          .then(setAuditLog)
+          .catch(() => {});
+      })
+      .catch((err) => setTweakError(String(err)));
   };
 
   const widgetsList = [
@@ -442,15 +488,15 @@ export default function App() {
             </button>
           </div>
 
-          <div className="module-card">
+          <div className="module-card is-active">
             <div className="module-header">
               <div className="module-icon">
                 <Wrench size={18} />
               </div>
-              <span className="module-badge">Planned</span>
+              <span className="module-badge badge-active">Active</span>
             </div>
             <h3>Reversible Tweaks</h3>
-            <p>Windows tweaks with automatic backup &amp; rollback</p>
+            <p>Windows tweaks with automatic backup &amp; 1-click rollback</p>
           </div>
         </div>
       </section>
@@ -670,6 +716,83 @@ export default function App() {
                         <Trash2 size={13} />
                       </button>
                     </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="modules-section">
+        <div className="section-heading">
+          <Wrench size={14} />
+          <h2>Reversible Windows Tweaks &amp; Audit Log</h2>
+        </div>
+
+        <div className="dock-manager-grid">
+          <div className="module-card">
+            <h3>System Tweaks (HKCU)</h3>
+            {tweakError && <p className="tweak-error">{tweakError}</p>}
+            <div className="manager-list">
+              {tweaks.map((tweak) => (
+                <div key={tweak.id} className="manager-row">
+                  <div>
+                    <span className="manager-name">{tweak.name}</span>
+                    <span className="manager-sub">{tweak.description}</span>
+                  </div>
+                  <div className="quarantine-actions">
+                    {tweak.has_backup && (
+                      <button
+                        type="button"
+                        className="tweak-pill-btn rollback"
+                        onClick={() => handleRollbackTweak(tweak.id)}
+                        title="Restore original registry state"
+                      >
+                        Rollback
+                      </button>
+                    )}
+                    {!tweak.applied ? (
+                      <button
+                        type="button"
+                        className="tweak-pill-btn apply"
+                        onClick={() => handleApplyTweak(tweak.id)}
+                      >
+                        Apply
+                      </button>
+                    ) : (
+                      <span className="module-badge badge-active">Applied</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="module-card">
+            <h3>Audit Log</h3>
+            <div className="manager-list">
+              {auditLog.length === 0 ? (
+                <p className="cleaner-hint">
+                  No tweaks applied yet. Every apply and rollback is logged
+                  here.
+                </p>
+              ) : (
+                auditLog.slice(0, 12).map((entry, idx) => (
+                  <div key={`${entry.timestamp_ms}-${idx}`} className="manager-row">
+                    <div>
+                      <span className="manager-name">{entry.tweak_name}</span>
+                      <span className="manager-sub">
+                        {new Date(entry.timestamp_ms).toLocaleString()}
+                      </span>
+                    </div>
+                    <span
+                      className={`module-badge ${
+                        entry.action === "Applied" ? "badge-active" : ""
+                      }`}
+                    >
+                      {entry.action}
+                    </span>
                   </div>
                 ))
               )}
