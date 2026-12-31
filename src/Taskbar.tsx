@@ -130,7 +130,7 @@ export default function Taskbar() {
       });
     }
 
-    return items.slice(0, 10);
+    return items.slice(0, 8);
   }, [favorites, openWindows]);
 
   const handleAppClick = (item: DockAppItem) => {
@@ -159,7 +159,7 @@ export default function Taskbar() {
                   name={item.label}
                   target={item.target}
                   iconDataUrl={item.iconDataUrl}
-                  size={46}
+                  size={44}
                 />
               </span>
               {item.runningHwnd !== null && <span className="dock-active-dot" />}
@@ -178,7 +178,7 @@ export default function Taskbar() {
           >
             <span className="dock-tooltip">Task Deck</span>
             <span className="dock-icon-slot">
-              <AppIcon name="Task Deck" size={46} />
+              <AppIcon name="Task Deck" size={44} />
             </span>
           </button>
 
@@ -197,7 +197,7 @@ export default function Taskbar() {
           >
             <span className="dock-tooltip">Focus Mode</span>
             <span className="dock-icon-slot">
-              <AppIcon name="Focus Mode" size={46} />
+              <AppIcon name="Focus Mode" size={44} />
             </span>
             {focusOn && <span className="dock-active-dot" />}
           </button>
@@ -217,7 +217,7 @@ export default function Taskbar() {
           >
             <span className="dock-tooltip">Notion</span>
             <span className="dock-icon-slot">
-              <AppIcon name="Notion" size={46} />
+              <AppIcon name="Notion" size={44} />
             </span>
             {notionOn && <span className="dock-active-dot" />}
           </button>
@@ -230,7 +230,7 @@ export default function Taskbar() {
           >
             <span className="dock-tooltip">DEXOS Hub</span>
             <span className="dock-icon-slot">
-              <AppIcon name="DEXOS Hub" size={46} />
+              <AppIcon name="DEXOS Hub" size={44} />
             </span>
           </button>
         </div>
