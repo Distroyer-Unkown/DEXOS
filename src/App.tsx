@@ -7,6 +7,7 @@ import {
   EyeOff,
   FileText,
   HardDrive,
+  LayoutGrid,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -70,6 +71,25 @@ export default function App() {
       .catch(() => {});
   };
 
+  const widgetsList = [
+    {
+      id: "focus" as const,
+      name: "Focus Mode",
+      desc: "Draggable, resizable focus timer ring with goal & clean-desktop mode",
+      active: focusVisible,
+      icon: Timer,
+      available: true,
+    },
+    {
+      id: "notion" as const,
+      name: "Notion Tasks",
+      desc: "Local-token Notion checklist & quick task capture on your desktop",
+      active: notionVisible,
+      icon: FileText,
+      available: true,
+    },
+  ];
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -107,8 +127,52 @@ export default function App() {
         </div>
       </section>
 
-      <main className="modules-section">
-        <h2>Overlays &amp; Desktop Widgets</h2>
+      <section className="modules-section">
+        <div className="section-heading">
+          <LayoutGrid size={14} />
+          <h2>Widgets</h2>
+          <span className="section-count">
+            {widgetsList.filter((w) => w.active).length} / {widgetsList.length} active
+          </span>
+        </div>
+        <div className="modules-grid">
+          {widgetsList.map((widget) => {
+            const Icon = widget.icon;
+            return (
+              <div
+                key={widget.id}
+                className={`module-card ${widget.active ? "is-active" : ""}`}
+              >
+                <div className="module-header">
+                  <div className="module-icon">
+                    <Icon size={18} />
+                  </div>
+                  <span
+                    className={`module-badge ${widget.active ? "badge-active" : ""}`}
+                  >
+                    {widget.active ? "Active" : "Off"}
+                  </span>
+                </div>
+                <h3>{widget.name}</h3>
+                <p>{widget.desc}</p>
+                <button
+                  type="button"
+                  className="module-toggle-btn"
+                  onClick={() => toggleWidget(widget.id, widget.active)}
+                >
+                  {widget.active ? "Hide Widget" : "Show Widget"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="modules-section">
+        <div className="section-heading">
+          <Sparkles size={14} />
+          <h2>Shell &amp; System</h2>
+        </div>
         <div className="modules-grid">
           <div className={`module-card ${islandVisible ? "is-active" : ""}`}>
             <div className="module-header">
@@ -122,57 +186,13 @@ export default function App() {
               </span>
             </div>
             <h3>Motion Island</h3>
-            <p>Top-edge frosted glass pill for media, timer &amp; live telemetry</p>
+            <p>Top-edge clear frosted pill for media, timer &amp; live telemetry</p>
             <button
               type="button"
               className="module-toggle-btn"
               onClick={toggleIsland}
             >
               {islandVisible ? "Hide Island" : "Show Island"}
-            </button>
-          </div>
-
-          <div className={`module-card ${focusVisible ? "is-active" : ""}`}>
-            <div className="module-header">
-              <div className="module-icon">
-                <Timer size={18} />
-              </div>
-              <span
-                className={`module-badge ${focusVisible ? "badge-active" : ""}`}
-              >
-                {focusVisible ? "Active" : "Off"}
-              </span>
-            </div>
-            <h3>Focus Mode Widget</h3>
-            <p>Draggable focus timer ring with goal &amp; clean-desktop toggle</p>
-            <button
-              type="button"
-              className="module-toggle-btn"
-              onClick={() => toggleWidget("focus", focusVisible)}
-            >
-              {focusVisible ? "Hide Widget" : "Show Widget"}
-            </button>
-          </div>
-
-          <div className={`module-card ${notionVisible ? "is-active" : ""}`}>
-            <div className="module-header">
-              <div className="module-icon">
-                <FileText size={18} />
-              </div>
-              <span
-                className={`module-badge ${notionVisible ? "badge-active" : ""}`}
-              >
-                {notionVisible ? "Active" : "Off"}
-              </span>
-            </div>
-            <h3>Notion Widget</h3>
-            <p>Local-token Notion tasks &amp; quick capture on your desktop</p>
-            <button
-              type="button"
-              className="module-toggle-btn"
-              onClick={() => toggleWidget("notion", notionVisible)}
-            >
-              {notionVisible ? "Hide Widget" : "Show Widget"}
             </button>
           </div>
 
@@ -220,7 +240,7 @@ export default function App() {
             <p>Windows tweaks with automatic backup &amp; rollback</p>
           </div>
         </div>
-      </main>
+      </section>
     </div>
   );
 }
