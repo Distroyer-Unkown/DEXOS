@@ -11,6 +11,8 @@ import {
   LayoutGrid,
   PanelRight,
   Plus,
+  RotateCcw,
+  ScanSearch,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -45,6 +47,35 @@ interface DockConfig {
   split_views: SplitView[];
 }
 
+interface CleanCategory {
+  id: string;
+  name: string;
+  description: string;
+  file_count: number;
+  total_bytes: number;
+}
+
+interface QuarantineBatchSummary {
+  batch_id: string;
+  created_at_ms: number;
+  total_bytes: number;
+  file_count: number;
+}
+
+interface CleanReport {
+  moved_files: number;
+  moved_bytes: number;
+  skipped_locked: number;
+  batch_id: string;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 export default function App() {
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
   const [islandVisible, setIslandVisible] = useState(true);
@@ -63,6 +94,16 @@ export default function App() {
   const [leftTarget, setLeftTarget] = useState("");
   const [rightTarget, setRightTarget] = useState("");
   const [leftRatio, setLeftRatio] = useState(50);
+
+  const [cleanTargets, setCleanTargets] = useState<CleanCategory[]>([]);
+  const [selectedCleanIds, setSelectedCleanIds] = useState<string[]>([
+    "user_temp",
+    "shader_crash",
+  ]);
+  const [quarantine, setQuarantine] = useState<QuarantineBatchSummary[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanStatus, setCleanStatus] = useState("");
 
   useEffect(() => {
     invoke<SystemInfo>("get_system_info")
@@ -87,6 +128,9 @@ export default function App() {
       .then(setIconsVisible)
       .catch(() => {});
     invoke<DockConfig>("get_dock_config").then(setDockConfig).catch(() => {});
+    invoke<QuarantineBatchSummary[]>("list_quarantine")
+      .then(setQuarantine)
+      .catch(() => {});
   }, []);
 
   const toggleIsland = () => {
@@ -149,6 +193,67 @@ export default function App() {
         setRightTarget("");
       })
       .catch(() => {});
+  };
+
+  const handleScanCleaner = () => {
+    setScanning(true);
+    setCleanStatus("");
+    invoke<CleanCategory[]>("scan_clean_targets")
+      .then((res) => setCleanTargets(res))
+      .catch(() => {})
+      .finally(() => setScanning(false));
+  };
+
+  const toggleCleanId = (id: string) => {
+    setSelectedCleanIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleRunClean = () => {
+    if (selectedCleanIds.length === 0) return;
+    setCleaning(true);
+    setCleanStatus("");
+    invoke<CleanReport>("clean_categories", { ids: selectedCleanIds })
+      .then((report) => {
+        setCleanStatus(
+          `Moved ${report.moved_files} files (${formatBytes(
+            report.moved_bytes
+          )}) to quarantine${
+            report.skipped_locked > 0
+              ? ` • ${report.skipped_locked} in-use skipped`
+              : ""
+          }.`
+        );
+        handleScanCleaner();
+        invoke<QuarantineBatchSummary[]>("list_quarantine")
+          .then(setQuarantine)
+          .catch(() => {});
+      })
+      .catch((err) => setCleanStatus(String(err)))
+      .finally(() => setCleaning(false));
+  };
+
+  const handleRestoreBatch = (batchId: string) => {
+    invoke<number>("restore_quarantine_batch", { batchId })
+      .then((count) => {
+        setCleanStatus(`Restored ${count} files from ${batchId}.`);
+        invoke<QuarantineBatchSummary[]>("list_quarantine")
+          .then(setQuarantine)
+          .catch(() => {});
+      })
+      .catch((err) => setCleanStatus(String(err)));
+  };
+
+  const handlePurgeBatch = (batchId: string) => {
+    invoke("purge_quarantine_batch", { batchId })
+      .then(() => {
+        setCleanStatus(`Permanently deleted ${batchId}.`);
+        invoke<QuarantineBatchSummary[]>("list_quarantine")
+          .then(setQuarantine)
+          .catch(() => {});
+      })
+      .catch((err) => setCleanStatus(String(err)));
   };
 
   const widgetsList = [
@@ -318,15 +423,23 @@ export default function App() {
             </button>
           </div>
 
-          <div className="module-card">
+          <div className="module-card is-active">
             <div className="module-header">
               <div className="module-icon">
                 <HardDrive size={18} />
               </div>
-              <span className="module-badge">Planned</span>
+              <span className="module-badge badge-active">Active</span>
             </div>
             <h3>Safe Cleaner</h3>
             <p>Temp &amp; cache cleanup with recoverable quarantine</p>
+            <button
+              type="button"
+              className="module-toggle-btn"
+              onClick={handleScanCleaner}
+              disabled={scanning}
+            >
+              {scanning ? "Scanning..." : "Scan Now"}
+            </button>
           </div>
 
           <div className="module-card">
@@ -450,6 +563,117 @@ export default function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      </section>
+
+      <section className="modules-section">
+        <div className="section-heading">
+          <HardDrive size={14} />
+          <h2>Safe System Cleaner &amp; Quarantine</h2>
+        </div>
+
+        <div className="dock-manager-grid">
+          <div className="module-card">
+            <div className="cleaner-top-row">
+              <h3>Scan Targets</h3>
+              <button
+                type="button"
+                className="module-toggle-btn inline-add-btn compact-btn"
+                onClick={handleScanCleaner}
+                disabled={scanning}
+              >
+                <ScanSearch size={13} />
+                {scanning ? "Scanning..." : "Scan"}
+              </button>
+            </div>
+
+            <div className="manager-list">
+              {cleanTargets.length === 0 ? (
+                <p className="cleaner-hint">
+                  Click Scan to inspect temp &amp; cache sizes safely.
+                </p>
+              ) : (
+                cleanTargets.map((cat) => {
+                  const checked = selectedCleanIds.includes(cat.id);
+                  return (
+                    <label key={cat.id} className="manager-row cleaner-row">
+                      <div className="cleaner-check-wrap">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCleanId(cat.id)}
+                        />
+                        <div>
+                          <span className="manager-name">{cat.name}</span>
+                          <span className="manager-sub">
+                            {cat.file_count} files • {cat.description}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="cleaner-size">
+                        {formatBytes(cat.total_bytes)}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            {cleanTargets.length > 0 && (
+              <button
+                type="button"
+                className="module-toggle-btn"
+                onClick={handleRunClean}
+                disabled={cleaning || selectedCleanIds.length === 0}
+              >
+                {cleaning ? "Moving to Quarantine..." : "Move Selected to Quarantine"}
+              </button>
+            )}
+            {cleanStatus && <p className="cleaner-status">{cleanStatus}</p>}
+          </div>
+
+          <div className="module-card">
+            <h3>Quarantine Vault</h3>
+            <div className="manager-list">
+              {quarantine.length === 0 ? (
+                <p className="cleaner-hint">
+                  Quarantine is empty. Cleaned files appear here so you can
+                  restore them anytime.
+                </p>
+              ) : (
+                quarantine.map((batch) => (
+                  <div key={batch.batch_id} className="manager-row">
+                    <div>
+                      <span className="manager-name">
+                        {batch.file_count} files ({formatBytes(batch.total_bytes)})
+                      </span>
+                      <span className="manager-sub">
+                        {new Date(batch.created_at_ms).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="quarantine-actions">
+                      <button
+                        type="button"
+                        className="manager-restore-btn"
+                        onClick={() => handleRestoreBatch(batch.batch_id)}
+                        title="Restore files"
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="manager-del-btn"
+                        onClick={() => handlePurgeBatch(batch.batch_id)}
+                        title="Delete permanently"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </section>

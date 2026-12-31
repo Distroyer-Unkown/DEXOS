@@ -1,3 +1,4 @@
+mod cleaner;
 mod dock;
 mod island;
 mod notion;
@@ -59,6 +60,11 @@ pub fn run() {
             dock::apply_split_view,
             dock::set_dock_visible,
             dock::is_dock_visible,
+            cleaner::scan_clean_targets,
+            cleaner::clean_categories,
+            cleaner::list_quarantine,
+            cleaner::restore_quarantine_batch,
+            cleaner::purge_quarantine_batch,
         ])
         .setup(|app| {
             island::position_island(app.handle());
