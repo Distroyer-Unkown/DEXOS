@@ -3,6 +3,7 @@ mod dock;
 mod folders;
 mod island;
 mod notion;
+mod sysmon;
 mod tweaks;
 mod updater;
 mod widgets;
@@ -38,6 +39,7 @@ pub fn run() {
         .manage(island::TelemetryState(Mutex::new(
             island::CpuState::default(),
         )))
+        .manage(sysmon::SysMonState::default())
         .manage(window_manager::WindowManagerState::default())
         .invoke_handler(tauri::generate_handler![
             get_system_info,
@@ -92,6 +94,10 @@ pub fn run() {
             window_manager::is_widget_minimized,
             window_manager::is_widget_maximized,
             window_manager::toggle_maximize_widget,
+            sysmon::get_hardware_specs,
+            sysmon::get_live_system_metrics,
+            sysmon::get_performance_config,
+            sysmon::set_performance_config,
         ])
         .setup(|app| {
             island::position_island(app.handle());

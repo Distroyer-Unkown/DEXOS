@@ -21,6 +21,7 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
+import SystemMonitor from "./SystemMonitor";
 
 interface SystemInfo {
   os_name: string;
@@ -433,6 +434,8 @@ export default function App() {
           </div>
         </div>
       </section>
+
+      <SystemMonitor />
 
       <section className="modules-section">
         <div className="section-heading">

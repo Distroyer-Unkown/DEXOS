@@ -384,10 +384,9 @@ pub fn start_dock_cursor_watcher(app: AppHandle) {
     std::thread::spawn(move || {
         let mut is_expanded = false;
         let mut leave_since: Option<Instant> = None;
+        let mut cached_mon: Option<(f64, f64, f64, f64, Instant)> = None;
 
         loop {
-            std::thread::sleep(Duration::from_millis(16));
-
             if !DOCK_ENABLED.load(Ordering::Relaxed) {
                 if is_expanded {
                     is_expanded = false;
@@ -396,26 +395,42 @@ pub fn start_dock_cursor_watcher(app: AppHandle) {
                         let _ = window.emit("dock-expand", false);
                     }
                 }
+                std::thread::sleep(Duration::from_millis(250));
                 continue;
             }
+
+            std::thread::sleep(Duration::from_millis(if is_expanded { 16 } else { 32 }));
 
             let Some(window) = app.get_webview_window("dock") else {
                 continue;
             };
-            let Ok(Some(monitor)) = window.primary_monitor() else {
-                continue;
+
+            let (mon_x, mon_y, mon_w, mon_h, scale) = {
+                let needs_refresh = cached_mon
+                    .map(|(_, _, _, _, t)| t.elapsed() >= Duration::from_secs(5))
+                    .unwrap_or(true);
+                if needs_refresh {
+                    let Ok(Some(monitor)) = window.primary_monitor() else {
+                        continue;
+                    };
+                    let sc = monitor.scale_factor();
+                    let mx = monitor.position().x as f64 / sc;
+                    let my = monitor.position().y as f64 / sc;
+                    let mw = monitor.size().width as f64 / sc;
+                    let mh = monitor.size().height as f64 / sc;
+                    cached_mon = Some((mx, my, mw, mh, Instant::now()));
+                    (mx, my, mw, mh, sc)
+                } else {
+                    let (mx, my, mw, mh, _) = cached_mon.unwrap();
+                    let sc = window.scale_factor().unwrap_or(1.0);
+                    (mx, my, mw, mh, sc)
+                }
             };
 
             let mut pt = POINT::default();
             if unsafe { GetCursorPos(&mut pt) }.is_err() {
                 continue;
             }
-
-            let scale = monitor.scale_factor();
-            let mon_x = monitor.position().x as f64 / scale;
-            let mon_y = monitor.position().y as f64 / scale;
-            let mon_w = monitor.size().width as f64 / scale;
-            let mon_h = monitor.size().height as f64 / scale;
 
             let right_edge = mon_x + mon_w;
             let mid_y = mon_y + mon_h / 2.0;

@@ -411,6 +411,146 @@ body.hub-mode {
   color: #ff8f8f;
 }
 
+/* Performance mode overrides across all windows */
+html.reduced-blur .island-pill,
+html.reduced-blur .widget-card,
+html.reduced-blur .notch-segment {
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+html.reduced-anim * {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+/* System Monitor */
+.sysmon-overview {
+  margin-bottom: 14px;
+}
+
+.sysmon-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sysmon-overview-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sysmon-health-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.health-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.sysmon-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sysmon-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 260ms ease;
+}
+
+.sysmon-bar-fill.green {
+  background: var(--green);
+}
+
+.sysmon-bar-fill.amber {
+  background: #f5b942;
+}
+
+.sysmon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.sysmon-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sysmon-sparkline {
+  width: 100%;
+  height: 54px;
+  margin: 6px 0 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.sysmon-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+
+.sysmon-kv-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.sysmon-kv-list > div > span:last-child {
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+}
+
+.sysmon-drives {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.drive-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.perf-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
 .module-card h3 {
   font-size: 1rem;
   margin-bottom: 6px;

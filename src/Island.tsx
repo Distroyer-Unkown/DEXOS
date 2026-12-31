@@ -101,7 +101,7 @@ export default function Island() {
   useEffect(() => {
     const id = window.setInterval(() => {
       setClock(formatClock(new Date()));
-    }, 1000);
+    }, 15000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -115,9 +115,10 @@ export default function Island() {
         .catch(() => {});
     };
     poll();
-    const id = window.setInterval(poll, 2000);
+    // Poll every 2s only when expanded; slow to 6s when tucked away to save CPU
+    const id = window.setInterval(poll, expanded ? 2000 : 6000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [expanded]);
 
   useEffect(() => {
     if (!timerRunning || timerSeconds <= 0) {

@@ -1,11 +1,31 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import App from "./App";
 import Dock from "./Dock";
 import FocusWidget from "./FocusWidget";
 import Island from "./Island";
 import NotionWidget from "./NotionWidget";
 import "./styles.css";
+
+interface PerfCfg {
+  reduced_blur: boolean;
+  animations_enabled: boolean;
+}
+
+function applyPerfClasses(cfg: PerfCfg) {
+  document.documentElement.classList.toggle("reduced-blur", cfg.reduced_blur);
+  document.documentElement.classList.toggle(
+    "reduced-anim",
+    !cfg.animations_enabled
+  );
+}
+
+invoke<PerfCfg>("get_performance_config").then(applyPerfClasses).catch(() => {});
+listen<PerfCfg>("perf-config-changed", (e) => applyPerfClasses(e.payload)).catch(
+  () => {}
+);
 
 const view = new URLSearchParams(window.location.search).get("view");
 
