@@ -18,8 +18,11 @@
 }
 
 body {
+  position: relative;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  background: radial-gradient(circle at top right, #182238, var(--bg) 55%);
+  background:
+    radial-gradient(ellipse at center, transparent 48%, rgba(0, 0, 0, 0.45) 100%),
+    radial-gradient(circle at top right, #182238, var(--bg) 55%);
   color: var(--text);
   min-height: 100vh;
   user-select: none;
